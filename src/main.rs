@@ -152,6 +152,10 @@ fn main() {
         #[cfg(all(not(feature = "gizlet-os"), not(target_os = "emscripten")))]
         r::SetConfigFlags(r::ConfigFlags::FLAG_WINDOW_RESIZABLE as u32);
         r::InitWindow(width, height, c"Riftwatch".as_ptr());
+        if !r::IsWindowReady() {
+            eprintln!("Riftwatch could not initialize the display.");
+            std::process::exit(1);
+        }
         r::SetExitKey(0);
         #[cfg(not(target_os = "emscripten"))]
         r::SetTargetFPS(60);
@@ -224,13 +228,33 @@ impl Preview {
     fn drive(&mut self, game: &mut Game) {
         use riftwatch::battle::{Cast, Slot, Target};
         use riftwatch::game::Screen;
+        game.animation = 0.45;
         match self.frame {
             0 => game.screen = Screen::Home,
-            1 => game.screen = Screen::Draft,
+            1 | 4 | 6 | 7 => {
+                game.show_model = self.frame >= 6;
+                game.screen = Screen::Draft;
+                game.selected = if matches!(self.frame, 1 | 6) {
+                    riftwatch::battle::Hero::Kite
+                } else {
+                    riftwatch::battle::Hero::Anvil
+                };
+            }
+            5 => {
+                game.screen = Screen::Battle;
+                game.battle = riftwatch::battle::Battle::new(game.selected);
+                game.camera_x = -29.;
+                game.aiming = None;
+                game.battle.time = 18.;
+                game.battle.fighters[0].pos = Point(-30., 2.2);
+                game.battle.fighters[1].pos = Point(-25., -3.2);
+            }
             2 | 3 => {
                 game.screen = Screen::Battle;
                 game.camera_x = 1.;
                 game.battle.time = 46.;
+                game.battle.traces.clear();
+                game.battle.fighters[0].cooldown = [0.; 4];
                 for (fighter, pos) in game.battle.fighters.iter_mut().zip([
                     Point(-5., 2.6),
                     Point(-5.6, -3.5),
@@ -239,9 +263,9 @@ impl Preview {
                 ]) {
                     fighter.pos = pos;
                 }
-                for drone in &mut game.battle.drones {
-                    if drone.pos.0.abs() > 20. {
-                        drone.pos.0 *= 0.105;
+                for minion in &mut game.battle.minions {
+                    if minion.lane == riftwatch::battle::Lane::Middle && minion.pos.0.abs() > 20. {
+                        minion.pos.0 *= 0.105;
                     }
                 }
                 let (slot, aim, target) = if self.frame == 2 {
@@ -261,12 +285,21 @@ impl Preview {
 
     fn capture(&mut self, game: &mut Game, view: &View) {
         use std::ffi::CString;
-        let file = ["home.png", "draft.png", "direction.png", "lock.png"][self.frame as usize];
+        let file = [
+            "home.png",
+            "draft.png",
+            "direction.png",
+            "lock.png",
+            "anvil.png",
+            "beacon.png",
+            "model-kite.png",
+            "model-anvil.png",
+        ][self.frame as usize];
         let path = self.directory.join(file);
         let name = CString::new(path.to_string_lossy().as_bytes()).unwrap();
         view.capture(&name);
         self.frame += 1;
-        if self.frame == 4 {
+        if self.frame == 8 {
             game.quit = true;
         }
     }

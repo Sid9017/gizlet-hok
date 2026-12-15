@@ -1,9 +1,46 @@
 use std::ops::{Add, Mul, Sub};
 
 pub const MATCH_SECONDS: f32 = 420.0;
-pub const LANE_END: f32 = 48.0;
+pub const LANE_END: f32 = 52.0;
 pub const GATE_X: f32 = 24.0;
-pub const LANE_SIDE: f32 = 9.0;
+pub const LANE_GAP: f32 = 24.;
+pub const LANE_SIDE: f32 = LANE_GAP + 7.7;
+pub const FOUNTAIN_RADIUS: f32 = 4.;
+pub const TOWER_RANGE: f32 = 9.2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lane {
+    Top,
+    Middle,
+    Bottom,
+}
+impl Lane {
+    pub const ALL: [Self; 3] = [Self::Top, Self::Middle, Self::Bottom];
+    pub fn y(self) -> f32 {
+        (self as i32 - 1) as f32 * LANE_GAP
+    }
+    pub fn nearest(p: Point) -> Self {
+        if p.1 < -LANE_GAP * 0.5 {
+            Self::Top
+        } else if p.1 > LANE_GAP * 0.5 {
+            Self::Bottom
+        } else {
+            Self::Middle
+        }
+    }
+
+    // Outer lanes join the bases along the two broad north-south avenues.
+    pub fn route(self, team: Team) -> [Point; 5] {
+        let d = team.sign();
+        [
+            Point(-39. * d, 0.),
+            Point(-39. * d, self.y()),
+            Point(0., self.y()),
+            Point(39. * d, self.y()),
+            Battle::core(team.other()),
+        ]
+    }
+}
 pub const CORES: f32 = 440.0;
 pub const GATES: f32 = 300.0;
 const WAVE_INTERVAL: f32 = 12.0;
@@ -25,6 +62,28 @@ impl Point {
         } else {
             Self::default()
         }
+    }
+    fn walkable(self) -> bool {
+        let x = self.0.abs();
+        x >= 34.0
+            || x <= 3.4
+            || (x - 17.).abs() <= 2.55
+            || (self.1 - Lane::nearest(self).y()).abs() <= 7.7
+    }
+    fn slide(self, delta: Self) -> Self {
+        let next = (self + delta).bounded();
+        if next.walkable() {
+            return next;
+        }
+        let horizontal = Self(next.0, self.1);
+        if horizontal.walkable() {
+            return horizontal;
+        }
+        let vertical = Self(self.0, next.1);
+        if vertical.walkable() {
+            return vertical;
+        }
+        self
     }
     fn bounded(self) -> Self {
         Self(
@@ -175,21 +234,31 @@ pub struct Fighter {
     pub hp: f32,
     pub respawn: f32,
     pub cooldown: [f32; 4],
+    pub stride: f32,
+    pub moving: bool,
+    pub strike: f32,
+    pub cast_facing: Point,
     slow: f32,
     retreating: bool,
+    lane: Lane,
 }
 impl Fighter {
     fn spawn(hero: Hero, team: Team, offset: f32) -> Self {
         Self {
             hero,
             team,
-            pos: Point(-team.sign() * 40.0, offset),
+            pos: Battle::fountain(team) + Point(offset * 0.73, offset),
             facing: Point(team.sign(), 0.),
             hp: hero.health(),
             respawn: 0.,
             cooldown: [0.; 4],
+            stride: 0.,
+            moving: false,
+            strike: 0.,
+            cast_facing: Point::default(),
             slow: 0.,
             retreating: false,
+            lane: Lane::Middle,
         }
     }
 }
@@ -197,12 +266,16 @@ impl Fighter {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     Hero(usize),
-    Drone(u32),
-    Gate(Team),
+    Minion(u32),
+    Gate(Team, Lane),
     Core(Team),
 }
 
-pub struct Drone {
+pub struct Minion {
+    pub lane: Lane,
+    waypoint: usize,
+    offset: f32,
+    pub facing: Point,
     id: u32,
     pub pos: Point,
     pub hp: f32,
@@ -236,15 +309,15 @@ pub enum Result {
 pub struct Battle {
     pub time: f32,
     pub fighters: [Fighter; 4],
-    pub drones: Vec<Drone>,
-    pub gates: [f32; 2],
+    pub minions: Vec<Minion>,
+    pub gates: [[f32; 3]; 2],
     pub cores: [f32; 2],
     pub score: [u16; 2],
     pub outcome: Option<Result>,
     pub traces: Vec<Trace>,
     pub next_wave: f32,
-    gate_cooldown: [f32; 2],
-    next_drone: u32,
+    gate_cooldown: [[f32; 3]; 2],
+    next_minion: u32,
 }
 
 impl Battle {
@@ -252,47 +325,57 @@ impl Battle {
         let mut battle = Self {
             time: 0.,
             fighters: [
-                Fighter::spawn(hero, Team::Blue, -2.7),
-                Fighter::spawn(hero.other(), Team::Blue, 3.4),
+                Fighter::spawn(hero, Team::Blue, -1.65),
+                Fighter::spawn(hero.other(), Team::Blue, 1.65),
                 Fighter::spawn(Hero::Anvil, Team::Ember, 1.4),
-                Fighter::spawn(Hero::Kite, Team::Ember, -3.5),
+                Fighter::spawn(Hero::Kite, Team::Ember, -1.65),
             ],
-            drones: Vec::new(),
-            gates: [GATES; 2],
+            minions: Vec::new(),
+            gates: [[GATES; 3]; 2],
             cores: [CORES; 2],
             score: [0; 2],
             outcome: None,
             traces: Vec::new(),
             next_wave: WAVE_INTERVAL,
-            gate_cooldown: [0.; 2],
-            next_drone: 0,
+            gate_cooldown: [[0.; 3]; 2],
+            next_minion: 0,
         };
+        battle.fighters[1].lane = Lane::Bottom;
+        battle.fighters[2].lane = Lane::Top;
         battle.spawn_wave();
         battle
     }
 
-    pub fn gate(team: Team) -> Point {
-        Point(-team.sign() * GATE_X, 0.)
+    pub fn fountain(team: Team) -> Point {
+        Point(-48. * team.sign(), 0.)
+    }
+    pub fn open(&self, team: Team) -> bool {
+        self.gates[team as usize].contains(&0.)
+    }
+    pub fn gate(team: Team, lane: Lane) -> Point {
+        Point(-team.sign() * GATE_X, lane.y())
     }
     pub fn core(team: Team) -> Point {
-        Point(-team.sign() * 43.0, 0.)
+        Point(-team.sign() * 40.0, 0.)
     }
-    pub fn drone_target(drone: &Drone) -> Target {
-        Target::Drone(drone.id)
+    pub fn minion_target(minion: &Minion) -> Target {
+        Target::Minion(minion.id)
     }
 
     pub fn target_position(&self, target: Target) -> Option<Point> {
         match target {
             Target::Hero(id) => self.fighters.get(id).filter(|f| f.hp > 0.).map(|f| f.pos),
-            Target::Drone(id) => self
-                .drones
+            Target::Minion(id) => self
+                .minions
                 .iter()
                 .find(|d| d.id == id && d.hp > 0.)
                 .map(|d| d.pos),
-            Target::Gate(team) => (self.gates[team as usize] > 0.).then(|| Self::gate(team)),
-            Target::Core(team) => (self.gates[team as usize] <= 0.
-                && self.cores[team as usize] > 0.)
-                .then(|| Self::core(team)),
+            Target::Gate(team, lane) => {
+                (self.gates[team as usize][lane as usize] > 0.).then(|| Self::gate(team, lane))
+            }
+            Target::Core(team) => {
+                (self.open(team) && self.cores[team as usize] > 0.).then(|| Self::core(team))
+            }
         }
     }
 
@@ -304,14 +387,16 @@ impl Battle {
             .filter(move |(_, f)| f.team == enemy && f.hp > 0.)
             .map(|(id, f)| (Target::Hero(id), f.pos))
             .chain(
-                self.drones
+                self.minions
                     .iter()
                     .filter(move |d| d.team == enemy && d.hp > 0.)
-                    .map(|d| (Self::drone_target(d), d.pos)),
+                    .map(|d| (Self::minion_target(d), d.pos)),
             )
             .chain(
-                [Target::Gate(enemy), Target::Core(enemy)]
+                Lane::ALL
                     .into_iter()
+                    .map(move |lane| Target::Gate(enemy, lane))
+                    .chain([Target::Core(enemy)])
                     .filter_map(|target| self.target_position(target).map(|pos| (target, pos))),
             )
     }
@@ -383,8 +468,8 @@ impl Battle {
         Some(nearby[(index + step).rem_euclid(count) as usize].0)
     }
 
-    pub fn endpoint(&self, direction: Point, range: f32) -> Point {
-        (self.fighters[0].pos + direction * range).bounded()
+    pub fn endpoint(&self, direction: Point, skill: Skill) -> Point {
+        skill_end(self.fighters[0].pos, direction, skill)
     }
 
     pub fn can_lock(&self, player: usize, slot: Slot, target: Target) -> bool {
@@ -403,9 +488,6 @@ impl Battle {
         advance(player, motion, dt);
         if aim.len() > 0. {
             player.facing = aim.unit();
-        }
-        if (player.pos - Self::core(Team::Blue)).len() < 3.6 {
-            player.hp = (player.hp + dt * 24.).min(player.hero.health());
         }
     }
 
@@ -435,7 +517,7 @@ impl Battle {
                 hits.push(target);
             }
             Style::Line | Style::Dash => {
-                endpoint = (from + direction * skill.range).bounded();
+                endpoint = skill_end(from, direction, skill);
                 let segment = endpoint - from;
                 let travel = segment.len();
                 let axis = segment.unit();
@@ -452,6 +534,8 @@ impl Battle {
             }
         }
         self.fighters[actor_id].cooldown[cast.slot as usize] = skill.cooldown;
+        self.fighters[actor_id].strike = 0.36;
+        self.fighters[actor_id].cast_facing = (endpoint - from).unit();
         for target in hits {
             self.damage(target, skill.damage, actor.team);
             if let Target::Hero(other) = target
@@ -480,6 +564,13 @@ impl Battle {
         }
         self.time += dt;
         for (id, fighter) in self.fighters.iter_mut().enumerate() {
+            if fighter.hp > 0.
+                && (fighter.pos - Self::fountain(fighter.team)).len() <= FOUNTAIN_RADIUS
+            {
+                fighter.hp = (fighter.hp + dt * 37.).min(fighter.hero.health());
+            }
+            fighter.moving = false;
+            fighter.strike = (fighter.strike - dt).max(0.);
             fighter.slow = (fighter.slow - dt).max(0.);
             for timer in &mut fighter.cooldown {
                 *timer = (*timer - dt).max(0.);
@@ -487,11 +578,17 @@ impl Battle {
             if fighter.hp <= 0. {
                 fighter.respawn -= dt;
                 if fighter.respawn <= 0. {
+                    let previous = fighter.lane;
                     *fighter = Fighter::spawn(
                         fighter.hero,
                         fighter.team,
-                        if id == 0 { -2.7 } else { 2.8 },
+                        if id.is_multiple_of(2) { -1.65 } else { 1.65 },
                     );
+                    fighter.lane = match previous {
+                        Lane::Bottom => Lane::Top,
+                        Lane::Middle => Lane::Bottom,
+                        Lane::Top => Lane::Middle,
+                    };
                 }
             }
         }
@@ -506,9 +603,9 @@ impl Battle {
         for id in 1..self.fighters.len() {
             self.bot(id, dt);
         }
-        self.update_drones(dt);
+        self.update_minions(dt);
         self.update_gates(dt);
-        self.drones.retain(|drone| drone.hp > 0.);
+        self.minions.retain(|minion| minion.hp > 0.);
         if self.cores[Team::Ember as usize] <= 0. {
             self.outcome = Some(Result::Win);
         } else if self.cores[Team::Blue as usize] <= 0. {
@@ -516,7 +613,9 @@ impl Battle {
         } else if self.time >= MATCH_SECONDS {
             let value = |team: Team| {
                 let i = team as usize;
-                self.cores[i] + self.gates[i] * 0.13 + self.score[i] as f32 * 0.35
+                self.cores[i]
+                    + self.gates[i].iter().sum::<f32>() * 0.13
+                    + self.score[i] as f32 * 0.35
             };
             self.outcome = Some(match value(Team::Blue).total_cmp(&value(Team::Ember)) {
                 std::cmp::Ordering::Greater => Result::Win,
@@ -528,15 +627,31 @@ impl Battle {
 
     fn spawn_wave(&mut self) {
         for team in Team::BOTH {
-            for lane in [-2.1, 0., 2.1] {
-                self.drones.push(Drone {
-                    id: self.next_drone,
-                    pos: Point(-team.sign() * 37., lane),
-                    hp: 36.,
-                    team,
-                    cooldown: 0.,
-                });
-                self.next_drone += 1;
+            for lane in Lane::ALL {
+                for (index, offset) in [-1.18, 0., 1.18].into_iter().enumerate() {
+                    let middle = lane == Lane::Middle;
+                    let start = if middle {
+                        Point(-team.sign() * 36., offset)
+                    } else {
+                        Point(-39. * team.sign() + offset, lane.y().signum() * 4.)
+                    };
+                    self.minions.push(Minion {
+                        id: self.next_minion,
+                        lane,
+                        offset,
+                        waypoint: if middle { 2 } else { 1 },
+                        pos: start + Point(-team.sign() * 0.6 * (index % 2) as f32, 0.),
+                        hp: 36.,
+                        team,
+                        cooldown: 0.,
+                        facing: if middle {
+                            Point(team.sign(), 0.)
+                        } else {
+                            Point(0., lane.y().signum())
+                        },
+                    });
+                    self.next_minion += 1;
+                }
             }
         }
     }
@@ -547,8 +662,9 @@ impl Battle {
             return;
         }
         let enemy = f.team.other();
-        let goal = if self.gates[enemy as usize] > 0. {
-            Self::gate(enemy)
+        let lane = f.lane;
+        let goal = if self.gates[enemy as usize][lane as usize] > 0. {
+            Self::gate(enemy, lane)
         } else {
             Self::core(enemy)
         };
@@ -556,11 +672,9 @@ impl Battle {
         let retreat = f.hp < f.hero.health() * if f.retreating { 0.80 } else { 0.22 };
         self.fighters[id].retreating = retreat;
         if retreat {
-            let home = Self::core(f.team);
-            if (home - f.pos).len() < 3.6 {
-                self.fighters[id].hp = (f.hp + dt * 23.).min(f.hero.health());
-            } else {
-                advance(&mut self.fighters[id], (home - f.pos).unit(), dt);
+            let home = Self::fountain(f.team);
+            if (home - f.pos).len() > 2.5 {
+                advance(&mut self.fighters[id], route_toward(f.pos, home), dt);
             }
             return;
         }
@@ -618,30 +732,37 @@ impl Battle {
                 },
             );
         } else {
-            let lane = if id.is_multiple_of(2) { -2.7 } else { 2.7 };
+            let mut destination = goal;
+            // Leave base on the assigned road before looking for the opposite base.
+            if f.pos.0 * f.team.sign() < -33. && (f.pos.1 - lane.y()).abs() > 1. {
+                destination = Point(-39. * f.team.sign(), lane.y());
+            } else if goal == Self::core(enemy) && f.pos.0 * f.team.sign() < 34. {
+                destination = Point(39. * f.team.sign(), lane.y());
+            }
             advance(
                 &mut self.fighters[id],
-                (goal + Point(0., lane) - f.pos).unit() * 0.67,
+                route_toward(f.pos, destination) * 0.72,
                 dt,
             );
         }
     }
 
-    fn update_drones(&mut self, dt: f32) {
-        for index in 0..self.drones.len() {
-            let drone = &mut self.drones[index];
-            if drone.hp <= 0. {
+    fn update_minions(&mut self, dt: f32) {
+        for index in 0..self.minions.len() {
+            let minion = &mut self.minions[index];
+            if minion.hp <= 0. {
                 continue;
             }
-            drone.cooldown -= dt;
-            let (origin, team) = (drone.pos, drone.team);
+            minion.cooldown -= dt;
+            let (origin, team) = (minion.pos, minion.team);
             let target = self
                 .targets(team)
                 .filter(|(_, pos)| (*pos - origin).len() <= 3.8)
                 .min_by(|a, b| (a.1 - origin).len().total_cmp(&(b.1 - origin).len()));
             if let Some((target, pos)) = target {
-                if self.drones[index].cooldown <= 0. {
-                    self.drones[index].cooldown = 1.15;
+                self.minions[index].facing = (pos - origin).unit();
+                if self.minions[index].cooldown <= 0. {
+                    self.minions[index].cooldown = 1.15;
                     self.damage(target, 3.5, team);
                     self.traces.push(Trace {
                         from: origin,
@@ -652,45 +773,61 @@ impl Battle {
                     });
                 }
             } else {
-                let drone = &mut self.drones[index];
-                let path = Point(team.sign() * 43., drone.pos.1 * 0.96);
-                drone.pos = (origin + (path - origin).unit() * (4.1 * dt)).bounded();
+                let minion = &mut self.minions[index];
+                let route = minion.lane.route(team);
+                let mut dest = route[minion.waypoint];
+                if minion.waypoint < 4 {
+                    dest.1 += minion.offset;
+                    if minion.waypoint == 1 {
+                        dest.0 += minion.offset;
+                    }
+                }
+                if (dest - origin).len() < 0.30 && minion.waypoint < 4 {
+                    minion.waypoint += 1;
+                    continue;
+                }
+                minion.facing = (dest - origin).unit();
+                minion.pos = origin.slide(minion.facing * (4.1 * dt).min((dest - origin).len()));
             }
         }
     }
 
     fn update_gates(&mut self, dt: f32) {
         for team in Team::BOTH {
-            let index = team as usize;
-            if self.gates[index] <= 0. {
-                continue;
-            }
-            self.gate_cooldown[index] -= dt;
-            if self.gate_cooldown[index] > 0. {
-                continue;
-            }
-            let origin = Self::gate(team);
-            let target = self
-                .targets(team)
-                .filter(|(_, pos)| (*pos - origin).len() < 9.2)
-                .filter(|(target, _)| matches!(target, Target::Drone(_) | Target::Hero(_)))
-                .min_by_key(|(target, _)| {
-                    if matches!(target, Target::Drone(_)) {
-                        0
-                    } else {
-                        1
-                    }
-                });
-            if let Some((target, pos)) = target {
-                self.gate_cooldown[index] = 1.35;
-                self.damage(target, 13., team);
-                self.traces.push(Trace {
-                    from: origin,
-                    to: pos,
-                    team,
-                    remaining: 0.23,
-                    heavy: true,
-                });
+            for lane in Lane::ALL {
+                let index = team as usize;
+                if self.gates[index][lane as usize] <= 0. {
+                    continue;
+                }
+                let cooldown = &mut self.gate_cooldown[index][lane as usize];
+                *cooldown -= dt;
+                if *cooldown > 0. {
+                    continue;
+                }
+                let origin = Self::gate(team, lane);
+                let nearest = self
+                    .targets(team)
+                    .filter(|(unit, pos)| {
+                        matches!(unit, Target::Minion(_) | Target::Hero(_))
+                            && (*pos - origin).len() <= TOWER_RANGE
+                    })
+                    .min_by_key(|(unit, pos)| {
+                        (
+                            matches!(unit, Target::Hero(_)),
+                            ((*pos - origin).len() * 100.) as u32,
+                        )
+                    });
+                if let Some((target, pos)) = nearest {
+                    self.gate_cooldown[index][lane as usize] = 1.35;
+                    self.damage(target, 13., team);
+                    self.traces.push(Trace {
+                        from: origin,
+                        to: pos,
+                        team,
+                        remaining: 0.23,
+                        heavy: true,
+                    });
+                }
             }
         }
     }
@@ -708,17 +845,19 @@ impl Battle {
                     self.score[team as usize] += 1;
                 }
             }
-            Target::Drone(id) => {
-                if let Some(drone) = self.drones.iter_mut().find(|d| d.id == id) {
-                    drone.hp -= damage;
+            Target::Minion(id) => {
+                if let Some(minion) = self.minions.iter_mut().find(|d| d.id == id) {
+                    minion.hp -= damage;
                 }
             }
-            Target::Gate(team) => {
-                let support = self.drones.iter().any(|d| {
-                    d.team == team.other() && d.hp > 0. && (d.pos - Self::gate(team)).len() < 11.
+            Target::Gate(team, lane) => {
+                let support = self.minions.iter().any(|d| {
+                    d.team == team.other()
+                        && d.hp > 0.
+                        && (d.pos - Self::gate(team, lane)).len() < 11.
                 });
-                self.gates[team as usize] =
-                    (self.gates[team as usize] - damage * if support { 1.0 } else { 0.25 }).max(0.);
+                let hp = &mut self.gates[team as usize][lane as usize];
+                *hp = (*hp - damage * if support { 0.83 } else { 0.15 }).max(0.);
             }
             Target::Core(team) => {
                 self.cores[team as usize] = (self.cores[team as usize] - damage).max(0.)
@@ -727,19 +866,148 @@ impl Battle {
     }
 }
 
+fn skill_end(from: Point, direction: Point, skill: Skill) -> Point {
+    if skill.style == Style::Dash {
+        let steps = (skill.range * 4.).ceil() as usize;
+        let mut at = from;
+        for step in 1..=steps {
+            let next = (from + direction * (skill.range * step as f32 / steps as f32)).bounded();
+            if !next.walkable() {
+                break;
+            }
+            at = next;
+        }
+        at
+    } else {
+        (from + direction * skill.range).bounded()
+    }
+}
+
+fn route_toward(from: Point, goal: Point) -> Point {
+    if Lane::nearest(from) == Lane::nearest(goal)
+        || (from.0 - goal.0).abs() < 4. && from.0.abs() > 34.
+    {
+        return (goal - from).unit();
+    }
+    let avenue = Point(39. * goal.0.signum(), from.1);
+    if from.0 * goal.0.signum() >= 34. {
+        (goal - from).unit()
+    } else {
+        (avenue - from).unit()
+    }
+}
+
 fn advance(fighter: &mut Fighter, motion: Point, dt: f32) {
     if motion.len() < 0.035 {
         return;
     }
     let speed = fighter.hero.speed() * if fighter.slow > 0. { 0.55 } else { 1. };
-    fighter.pos = (fighter.pos + motion.unit() * motion.len().min(1.) * (speed * dt)).bounded();
+    let start = fighter.pos;
+    fighter.pos = fighter
+        .pos
+        .slide(motion.unit() * motion.len().min(1.) * (speed * dt));
+    let distance = (fighter.pos - start).len();
+    fighter.moving = distance > 0.001;
+    fighter.stride = (fighter.stride + distance / 4.1).fract();
     fighter.facing = motion.unit();
 }
 
 fn target_radius(target: Target) -> f32 {
     match target {
         Target::Hero(_) => 0.75,
-        Target::Drone(_) => 0.47,
-        Target::Gate(_) | Target::Core(_) => 1.35,
+        Target::Minion(_) => 0.47,
+        Target::Gate(_, _) | Target::Core(_) => 1.35,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outer_waves_turn_and_reach_the_correct_tower() {
+        for team in Team::BOTH {
+            for lane in Lane::ALL {
+                let mut battle = Battle::new(Hero::Kite);
+                assert_eq!(battle.minions.len(), 18);
+                battle.minions.retain(|m| m.team == team && m.lane == lane);
+                assert_eq!(battle.minions.len(), 3);
+                for _ in 0..480 {
+                    battle.update_minions(0.05);
+                }
+                let enemy = team.other();
+                assert!(battle.gates[enemy as usize][lane as usize] < GATES);
+                assert!(
+                    battle
+                        .minions
+                        .iter()
+                        .all(|m| (m.pos.1 - lane.y()).abs() < 1.5)
+                );
+                assert!(
+                    battle.gates[enemy as usize]
+                        .iter()
+                        .filter(|hp| **hp == GATES)
+                        .count()
+                        == 2
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn only_friendly_fountain_restores_health_and_revives_at_base() {
+        let mut b = Battle::new(Hero::Anvil);
+        b.fighters[0].hp = 30.;
+        b.tick(0.05);
+        let hp = b.fighters[0].hp;
+        assert!(hp > 30.);
+        b.fighters[0].pos = Battle::fountain(Team::Ember);
+        b.tick(0.05);
+        assert!(b.fighters[0].hp <= hp);
+        b.damage(Target::Hero(0), 1000., Team::Ember);
+        b.fighters[0].respawn = 0.01;
+        b.tick(0.05);
+        assert!((b.fighters[0].pos - Battle::fountain(Team::Blue)).len() < FOUNTAIN_RADIUS);
+        assert_eq!(b.fighters[0].hp, Hero::Anvil.health());
+    }
+
+    #[test]
+    fn each_tower_defends_its_own_road_and_prioritizes_minions() {
+        let mut b = Battle::new(Hero::Kite);
+        for m in &mut b.minions {
+            if m.team == Team::Blue {
+                m.pos = Battle::gate(Team::Ember, m.lane) - Point(4., 0.);
+            }
+        }
+        b.fighters[0].pos = Battle::gate(Team::Ember, Lane::Middle);
+        b.update_gates(0.1);
+        assert_eq!(b.fighters[0].hp, Hero::Kite.health());
+        assert_eq!(b.minions.iter().filter(|m| m.hp < 36.).count(), 3);
+        b.damage(Target::Gate(Team::Ember, Lane::Bottom), 1000., Team::Blue);
+        assert!(b.open(Team::Ember));
+        assert!(!b.open(Team::Blue));
+        assert_eq!(b.gates[1], [GATES, GATES, 0.]);
+    }
+
+    #[test]
+    fn movement_and_dash_follow_the_same_river_crossings() {
+        let mut b = Battle::new(Hero::Anvil);
+        let direction = Point(0., 1.);
+        let dash = Hero::Anvil.skill(Slot::First);
+        for (x, passable) in [
+            (8., false),
+            (0., true),
+            (-17., true),
+            (17., true),
+            (-40., true),
+        ] {
+            b.fighters[0].pos = Point(x, 6.);
+            let end = b.endpoint(direction, dash);
+            assert_eq!(end.1 > 12., passable);
+            for _ in 0..50 {
+                b.move_player(0.05, direction, Point::default());
+            }
+            assert_eq!(b.fighters[0].pos.1 > 20., passable);
+        }
     }
 }

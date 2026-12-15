@@ -1,5 +1,18 @@
-# Assets
+# Riftwatch art and sources
 
-Kite, Anvil, the spire, the terrain and the Riftwatch icon were created for this project. Editable Blender files are in `art/`. `scripts/models.py` recreates the meshes and bakes their colors. The runtime uses the exported GLBs.
+The selection illustrations, dual portrait, ability atlas, bridge paving and brocade textures are original generated artwork for Riftwatch. The character designs, tailored accessories, skeletons and motion, sentries, towers, lotus fountains and three-lane environment were built for this game. In the lobby, X toggles between an illustration and the animated GLB used in combat.
 
-Raylib supplies the initial UI font. Third-party components and the Gizlet web shell used by the game retain their notices in `licenses/` and in built packages.
+## Editable models
+
+Open the packed Blender 4.5 sources in `art/` directly. The hero timeline contains idle frames 1–31, running frames 32–48 and attack frames 49–61. The engine draws the lane mesh at three offsets and places each team's structures independently. It culls scenery in sections along the road.
+
+To regenerate the models, place the following CC0 source files in a local input directory. Downloads were checked on 2026-12-15.
+
+- Blender Studio and contributors, [Human Base Meshes 1.4.1](https://www.blender.org/download/demo-files/). Extract `human_base_meshes_bundle.blend` from the [official archive](https://mirror.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip). The two adult realistic meshes are simplified, dressed, painted, UV mapped and rigged.
+- Rico Cilliers, [Boulder 01](https://polyhaven.com/a/boulder_01), [CC0](https://polyhaven.com/license). Save the [1K Blender file](https://dl.polyhaven.org/file/ph-assets/Models/blend/1k/boulder_01/boulder_01_1k.blend) as `boulder.blend`. A reduced version of LOD3 forms the riverbanks.
+
+Run `blender --background --factory-startup --python-exit-code 1 --python scripts/models.py -- /path/to/inputs all` from the project root. Replace `all` with `heroes` or `world` to rebuild just those files. The command regenerates the corresponding .blend and .glb files.
+
+## Fonts and code
+
+The [Inter and Droid Sans Fallback fonts in rayui](https://github.com/gizlet/rayui/tree/d1dc73ae36a016e53b2c6fff47f6e6becdaeac22/fonts) were subset for the HUD and Chinese text. The brush title uses a subset of [Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng). The game loads Gizlet Sans from the active Runtime when present. Font notices, the raylib license and the Gizlet web shell notice are in `licenses/`. The package scripts include the device-input license.

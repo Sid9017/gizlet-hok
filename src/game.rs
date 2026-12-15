@@ -31,6 +31,10 @@ pub struct Game {
     pub aiming: Option<Cast>,
     pub notice: Option<(&'static str, f32)>,
     pub camera_x: f32,
+    pub camera_y: f32,
+    pub show_model: bool,
+    pub model_yaw: f32,
+    pub model_zoom: f32,
     pub animation: f32,
     pub quit: bool,
 }
@@ -43,7 +47,11 @@ impl Default for Game {
             battle: Battle::new(Hero::Kite),
             aiming: None,
             notice: None,
-            camera_x: -30.,
+            camera_x: -43.,
+            camera_y: 0.,
+            show_model: false,
+            model_yaw: 0.,
+            model_zoom: 0.65,
             animation: 0.,
             quit: false,
         }
@@ -63,15 +71,24 @@ impl Game {
                 }
             }
             Screen::Draft => {
+                if input.next_target {
+                    self.show_model = !self.show_model;
+                }
+                if self.show_model {
+                    self.model_yaw = (self.model_yaw + input.aim.0 * dt * 105.) % 360.;
+                    self.model_zoom = (self.model_zoom - input.aim.1 * dt).clamp(0., 1.);
+                }
                 if input.left || input.right {
                     self.selected = self.selected.other();
+                    self.model_yaw = 0.;
                 }
                 if input.back {
                     self.screen = Screen::Home;
                 } else if input.confirm {
                     self.battle = Battle::new(self.selected);
                     self.notice = None;
-                    self.camera_x = -30.;
+                    self.camera_x = -43.;
+                    self.camera_y = 0.;
                     self.screen = Screen::Battle;
                 }
             }
@@ -116,7 +133,13 @@ impl Game {
         }
         self.battle.move_player(dt, input.movement, input.aim);
         let actor = self.battle.fighters[0];
-        self.camera_x += ((actor.pos.0 + 3.).clamp(-30., 30.) - self.camera_x) * (dt * 8.).min(1.);
+        let look = self.aiming.map_or(1.8, |cast| cast.direction.0 * 3.);
+        let focus = (actor.pos.0 + look).clamp(-43., 43.);
+        self.camera_x += (focus - self.camera_x) * (dt * 9.).min(1.);
+        self.camera_x = self.camera_x.clamp(actor.pos.0 - 10., actor.pos.0 + 10.);
+        let focus_y = actor.pos.1 + self.aiming.map_or(0., |cast| cast.direction.1 * 3.5);
+        self.camera_y += (focus_y.clamp(-28., 28.) - self.camera_y) * (dt * 9.).min(1.);
+        self.camera_y = self.camera_y.clamp(actor.pos.1 - 6., actor.pos.1 + 6.);
         if actor.hp <= 0. || input.back {
             self.aiming = None;
             return;
@@ -296,7 +319,7 @@ mod tests {
         game.battle.fighters[0].pos = Point(39., 0.);
         let core = Target::Core(Team::Ember);
         assert!(!game.battle.can_lock(0, Slot::Attack, core));
-        game.battle.gates[1] = 0.;
+        game.battle.gates[1][1] = 0.;
         assert!(game.battle.can_lock(0, Slot::Attack, core));
         game.battle.cores[1] = 1.;
         game.battle.cast(
@@ -333,7 +356,7 @@ mod tests {
             game.step(0., confirm);
             for _ in 0..((MATCH_SECONDS + 1.) * 20.) as u32 {
                 game.step(0.05, Controls::default());
-                assert!(game.battle.drones.len() <= 90);
+                assert!(game.battle.minions.len() <= 90);
                 if game.screen == Screen::Result {
                     break;
                 }

@@ -27,7 +27,7 @@ for target; do
       trap 'rm -rf -- "$tmp"' EXIT
       mkdir -p "$tmp/bin" "$tmp/assets" "$tmp/licenses"
       cp "${CARGO_TARGET_DIR:-target}/$target/release/riftwatch" "$tmp/bin/riftwatch"
-      cp assets/*.glb "$tmp/assets/"
+      cp -R assets/*.glb assets/ui "$tmp/assets/"
       cp licenses/*.txt "$tmp/licenses/"
       device_input=$(cargo metadata --locked --format-version=1 --filter-platform "$target" | "$python" -c \
         'import json, sys; print(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"] == "gizlet-device-input"))')

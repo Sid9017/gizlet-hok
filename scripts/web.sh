@@ -16,12 +16,10 @@ cargo rustc --release --locked --target "$target" --bin riftwatch -- \
   -C 'link-arg=-sEXPORTED_FUNCTIONS=["_main","_riftwatch_resize"]' \
   -C link-arg=-sALLOW_MEMORY_GROWTH=1 -C link-arg=-sSTACK_SIZE=4194304 \
   -C link-arg=-sGL_ENABLE_GET_PROC_ADDRESS=1 -C link-arg=-sUSE_GLFW=3 \
-  -C link-arg=--preload-file -C link-arg=assets/kite.glb@/assets/kite.glb \
-  -C link-arg=--preload-file -C link-arg=assets/anvil.glb@/assets/anvil.glb \
-  -C link-arg=--preload-file -C link-arg=assets/spire.glb@/assets/spire.glb
+  -C link-arg=--preload-file -C link-arg=assets@/assets
 artifacts="${CARGO_TARGET_DIR:-target}/$target/release"
 cp "$artifacts/riftwatch.js" "$artifacts/riftwatch.wasm" dist/web/
-bundle=$(find "$artifacts" -name '*.data' -print -quit)
+bundle=$("${PYTHON:-python3}" -c 'from pathlib import Path; import sys; print(max(Path(sys.argv[1]).rglob("riftwatch.data"),key=lambda p:p.stat().st_mtime_ns))' "$artifacts")
 cp "$bundle" dist/web/
 cp web/handheld.css web/handheld.js web/player.js dist/web/
 sed "s|\"/sdk/input/1.js\"|\"${GIZLET_INPUT_URL:-/sdk/input/1.js}\"|" web/index.html > dist/web/index.html

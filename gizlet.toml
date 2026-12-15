@@ -1,15 +1,15 @@
 id = "io.github.sid9017.riftwatch"
-version = "0.1.0"
+version = "0.2.0"
 name = "Riftwatch"
 kind = "app"
 category = "game"
 subcategories = ["action", "strategy"]
-description = "An offline 2v2 lane battle with dual-stick aim and shoulder-button skills."
+description = "Choose your hero, escort minions through three lanes and break the enemy core in an offline 2v2."
 color = "#1A373A"
 runtime = 1
 icon = "assets/icon.png"
 cover = "store/cover.jpg"
-screenshots = ["store/hero-select.png", "store/directional-cast.png", "store/target-lock.png"]
+screenshots = ["store/hero-select.png", "store/model.png", "store/fountain.png", "store/directional-cast.png", "store/target-lock.png"]
 
 [about]
 en = "store/about.en.md"
@@ -19,7 +19,7 @@ zh-CN = "store/about.zh-CN.md"
 zh-CN = "裂隙守望"
 
 [descriptions]
-zh-CN = "用双摇杆与肩键移动、瞄准和选敌，在七分钟内率队攻破敌方核心。"
+zh-CN = "单人离线 2v2。护送三路兵线，拆掉任意一路防御塔，攻破敌方核心。"
 
 [[packages]]
 target = "aarch64-unknown-linux-gnu"
@@ -55,6 +55,11 @@ actions = { zh-CN = "R1 普攻，R2 瞄准并释放大招" }
 button = "l"
 action = "L1 directional skill, L2 target-lock skill"
 actions = { zh-CN = "L1 方向技能，L2 目标锁定技能" }
+
+[[controls]]
+button = "x"
+action = "Toggle portrait and model, or cycle targets"
+actions = { zh-CN = "切换立绘与模型，或切换目标" }
 
 [[controls]]
 button = "start"
