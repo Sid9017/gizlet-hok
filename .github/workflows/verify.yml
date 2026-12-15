@@ -1,0 +1,58 @@
+name: Verify Riftwatch
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - run: rustup update stable
+      - run: ./scripts/dev.sh test
+      - run: cargo clippy --locked --all-targets -- -D warnings
+  device:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: gizlet/os
+          ref: b648e8e3d551a6f4bb422323188d991bdb425973
+          path: gizlet-os
+      - run: sudo apt-get update && sudo apt-get install -y libclang-dev squashfs-tools uidmap
+      - run: rustup target add aarch64-unknown-linux-gnu
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+          use-cache: false
+      - name: Build Gizlet Runtime raylib
+        working-directory: gizlet-os
+        run: |
+          if ! unshare --user --mount --map-root-user true; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bazel build --config=r36s //runtime:raylib
+      - run: GIZLET_RAYLIB_LIB="$PWD/gizlet-os/bazel-bin/runtime" ./scripts/dev.sh package
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: riftwatch-handheld
+          path: dist/*.gzl
+          if-no-files-found: error
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: mymindstorm/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021
+        with:
+          version: 7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y libclang-dev
+      - run: rustup target add wasm32-unknown-emscripten
+      - run: ./scripts/dev.sh package wasm32-unknown-emscripten
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: riftwatch-web
+          path: dist/*.gzl
+          if-no-files-found: error

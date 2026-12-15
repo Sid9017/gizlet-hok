@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Riftwatch · Gizlet</title>
+<link rel="stylesheet" href="./handheld.css">
+<main class="handheld">
+  <section class="bezel" aria-label="Game screen">
+    <div class="screen"><canvas id="canvas" width="640" height="480" tabindex="0" aria-label="Riftwatch"></canvas><p id="status" role="status">Loading…</p></div>
+  </section>
+  <div class="grip left" role="group" aria-label="Movement and skills">
+    <div class="shoulders"><button class="shoulder" data-button="l1">L1</button><button class="shoulder" data-button="l2">L2</button></div>
+    <div class="pad">
+      <button data-button="up" aria-label="Up">▲</button><button data-button="left" aria-label="Left">◀</button>
+      <button data-button="right" aria-label="Right">▶</button><button data-button="down" aria-label="Down">▼</button>
+    </div>
+  </div>
+  <div class="grip right" role="group" aria-label="Actions and skills">
+    <div class="shoulders"><button class="shoulder" data-button="r1">R1</button><button class="shoulder" data-button="r2">R2</button></div>
+    <div class="face">
+      <button data-button="x">X</button><button data-button="y">Y</button><button data-button="a">A</button><button data-button="b">B</button>
+    </div>
+  </div>
+  <div class="system-row"><button class="system" data-button="start">START</button>
+    <button id="key-labels" type="button" aria-pressed="false"><span id="key-labels-title">Key labels</span></button>
+  </div>
+</main>
+<script type="importmap">{ "imports": { "gizlet-input": "/sdk/input/1.js" } }</script>
+<script src="./player.js"></script>
+<script type="module" src="./handheld.js"></script>
+</html>

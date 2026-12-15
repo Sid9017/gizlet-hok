@@ -1,0 +1,62 @@
+id = "io.github.sid9017.riftwatch"
+version = "0.1.0"
+name = "Riftwatch"
+kind = "app"
+category = "game"
+subcategories = ["action", "strategy"]
+description = "An offline 2v2 lane battle with dual-stick aim and shoulder-button skills."
+color = "#1A373A"
+runtime = 1
+icon = "assets/icon.png"
+cover = "store/cover.jpg"
+screenshots = ["store/hero-select.png", "store/directional-cast.png", "store/target-lock.png"]
+
+[about]
+en = "store/about.en.md"
+zh-CN = "store/about.zh-CN.md"
+
+[names]
+zh-CN = "裂隙守望"
+
+[descriptions]
+zh-CN = "用双摇杆与肩键移动、瞄准和选敌，在七分钟内率队攻破敌方核心。"
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+entry = "bin/riftwatch"
+
+[[packages]]
+target = "wasm32-unknown-emscripten"
+tier = "full"
+entry = "index.html"
+
+[[controls]]
+button = "dpad"
+action = "Choose a hero or move"
+actions = { zh-CN = "选英雄或移动" }
+
+[[controls]]
+button = "a"
+action = "Confirm"
+actions = { zh-CN = "确认" }
+
+[[controls]]
+button = "b"
+action = "Cancel aim or go back"
+actions = { zh-CN = "取消施法或返回" }
+
+[[controls]]
+button = "r"
+action = "R1 basic attack, R2 aim and release ultimate"
+actions = { zh-CN = "R1 普攻，R2 瞄准并释放大招" }
+
+[[controls]]
+button = "l"
+action = "L1 directional skill, L2 target-lock skill"
+actions = { zh-CN = "L1 方向技能，L2 目标锁定技能" }
+
+[[controls]]
+button = "start"
+action = "Pause or resume"
+actions = { zh-CN = "暂停或继续" }

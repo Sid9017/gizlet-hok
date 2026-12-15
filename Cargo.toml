@@ -1,0 +1,16 @@
+[package]
+name = "riftwatch"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+raylib-sys = "=6.0.0"
+gizlet-device-input = { git = "https://github.com/gizlet/device-input", tag = "v2.0.0", features = ["raylib"] }
+
+[features]
+gizlet-os = ["raylib-sys/nobuild", "gizlet-device-input/evdev"]
+
+[profile.release]
+lto = "thin"
+strip = true
