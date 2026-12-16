@@ -13,13 +13,15 @@ To regenerate the models, place the following CC0 source files in a local input 
 
 Run `blender --background --factory-startup --python-exit-code 1 --python scripts/models.py -- /path/to/inputs all` from the project root. Replace `all` with `heroes` or `world` to rebuild just those files. The command regenerates the corresponding .blend and .glb files.
 
-## Moonford review scene
+## Moonford spring scene
 
-The editable Blender files live in `examples/ford/art/` beside the original generated river painting and fabric atlas. The four portraits in `examples/ford/assets/cast.png`, the skill icons in `powers.png` and the launcher icon were also created for the demo. The characters use the CC0 Human Base Meshes listed above with new proportions, painted faces, costumes and accessories. The foot soldier reuses Riftwatch’s sentry from `art/sentry.blend`. The fonts are subsets of Inter and Droid Sans Fallback.
+Open `examples/ford/art/valley.blend` to edit the spring crossing. The source retains 487 mesh objects including 15 trees, 382 grass and flower clusters, the stream, riverbed, roads, banks, gate, stone lanterns, fences and pebbles. The two towers and the marching troops use separate `tower.blend` and `guard.blend` models. The map uses vertex colors, flowing water and procedural shading. It has no image backdrop. The render pass applies an edge filter to the world before drawing the HUD.
 
-Run `blender --background --factory-startup --python-exit-code 1 --python examples/ford/sculpt.py -- /path/to/inputs` with the human mesh bundle in the input folder to regenerate the heroes, tower and landscape. The script uses Blender 4.5 and the geometry helpers in `scripts/models.py`. Copy `assets/sentry.glb` to `examples/ford/assets/guard.glb` if rebuilding the soldier.
+The four original heroes use the CC0 Human Base Meshes above for their underlying body topology. `faces.py` constructs their faces, eyes, ears, hair and accessories and animates the facial rig and hand props. The gallery uses the full meshes, while combat uses reduced copies with the same gesture tracks. The runtime renders portraits from the full models and draws its own ability emblems. The launcher icon is exported from the star caster. The fonts are subsets of Inter and Droid Sans Fallback. All combat sounds are synthesized in Rust.
 
-The fixed camera projects the river painting over a height field. Distant foliage, lamps and paving are part of the image. Faceted rocks, walls, some plants and crystals have their own geometry. Blender and Rust read the same ground outlines from `examples/ford/banks.txt`. The export checks raised vertices and triangle centers against these outlines. The Rust renderer handles water movement, character animation, shadows and skill effects in real time.
+Run `blender --background --factory-startup --python-exit-code 1 --python examples/ford/sculpt.py -- /path/to/inputs` from the repository root with the human mesh bundle in the input folder. The script uses Blender 4.5 and the geometry helpers in `scripts/models.py`. Append `ground` or `cast` to rebuild only the map or only characters and structures. To refresh the launcher icon, copy `icon.png` from a macOS review export into `examples/ford/assets/`.
+
+Blender and Rust read the same solid bank outlines and tree placements from `banks.txt` and `grove.txt`. The builder checks raised wall and architecture vertices against the movement boundaries. It saves the editable scene before merging meshes into four draw batches. The canopy and grass store an anchor ID and a bend weight per vertex. Rebuild `roots.txt`, `rushes.glb` and `boughs.glb` together when changing vegetation. Each plant reacts to nearby units and recovers independently. Ripples and splash droplets are transient effects placed at moving feet, while the water surface is a separate animated mesh.
 
 ## Fonts and code
 

@@ -56,6 +56,7 @@ pub struct Unit {
     pub walking: bool,
     pub attack: f32,
     pub flash: f32,
+    pub recoil: P,
     pub basic: f32,
     pub skill: f32,
     pub slow: f32,
@@ -71,6 +72,7 @@ impl Unit {
             walking: false,
             attack: 0.,
             flash: 0.,
+            recoil: P::default(),
             basic: 0.6,
             skill: [0., 3.65, 4.5, 6.3][id],
             slow: 0.,
@@ -220,18 +222,51 @@ impl Fx {
 }
 
 pub struct Footman {
+    pub velocity: P,
     pub pos: P,
     pub team: usize,
     pub hp: f32,
     pub next: f32,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cue {
+    Wind,
+    Chime,
+    Rush,
+    Rise,
+    Tap,
+    Crack,
+    Drum,
+    Mend,
+}
+impl Cue {
+    pub const ALL: [Self; 8] = [
+        Self::Wind,
+        Self::Chime,
+        Self::Rush,
+        Self::Rise,
+        Self::Tap,
+        Self::Crack,
+        Self::Drum,
+        Self::Mend,
+    ];
+    pub fn bit(self) -> u8 {
+        1 << (self as u8)
+    }
+}
+
 pub struct Hit {
+    pub spell: Spell,
+    pub axis: P,
+    pub height: f32,
+    pub heavy: bool,
     pub at: P,
     pub value: i32,
     pub left: f32,
     pub healed: bool,
 }
 pub struct Match {
+    pub habitat: crate::nature::Habitat,
     pub units: [Unit; 4],
     pub army: Vec<Footman>,
     pub spells: Vec<Fx>,
@@ -247,6 +282,8 @@ pub struct Match {
     pub quit: bool,
     pub camera: P,
     pub shake: f32,
+    pub hit_stop: f32,
+    pub cues: u8,
     pub gallery: bool,
     pub chosen: usize,
     pub yaw: f32,
@@ -260,6 +297,7 @@ pub struct Match {
 impl Match {
     pub fn new(auto: bool) -> Self {
         let mut battle = Self {
+            habitat: crate::nature::Habitat::new(),
             units: std::array::from_fn(Unit::new),
             army: vec![],
             spells: vec![],
@@ -275,6 +313,8 @@ impl Match {
             quit: false,
             camera: P(-15., 6.),
             shake: 0.,
+            hit_stop: 0.,
+            cues: 0,
             gallery: false,
             chosen: 0,
             yaw: 0.,
@@ -292,6 +332,7 @@ impl Match {
             let axis = forward(team);
             for j in -1..=1 {
                 self.army.push(Footman {
+                    velocity: P::default(),
                     pos: axis * (-d - 12. * (j as f32).abs()) + normal(axis) * (j as f32 * 20.),
                     hp: 52.,
                     team,
@@ -307,6 +348,7 @@ impl Match {
         }
     }
     pub fn step(&mut self, dt: f32, input: Input) {
+        self.cues = 0;
         if input.replay {
             *self = Self::new(true);
             return;
@@ -367,7 +409,12 @@ impl Match {
         {
             *self = Self::new(false);
         }
+        // Consume only time beyond the impact hold. Keep reading input
+        // throughout it, so a short button tap cannot disappear.
         self.time += dt;
+        let hold = self.hit_stop.min(dt);
+        self.hit_stop -= hold;
+        let dt = dt - hold;
         self.wave -= dt;
         if self.wave <= 0. {
             self.spawn(204.);
@@ -379,6 +426,10 @@ impl Match {
         self.shake = (self.shake - dt).max(0.);
         for (id, u) in self.units.iter_mut().enumerate() {
             u.flash = (u.flash - dt).max(0.);
+            if u.flash > 0. {
+                // Slide the reaction along a wall, never displace into it.
+                u.pos = motion(u.pos, u.recoil * (dt * u.flash * 58.), HERO, true);
+            }
             u.attack = (u.attack - dt).max(0.);
             u.basic -= dt;
             u.skill -= dt;
@@ -388,7 +439,7 @@ impl Match {
                 if u.respawn <= 0. {
                     *u = Unit::new(id);
                     u.pos = SITES[side(id)]
-                        + forward(side(id)) * 70.
+                        + forward(side(id)) * 76.
                         + normal(forward(side(id))) * if id < 2 { 21. } else { -21. };
                 }
             }
@@ -408,6 +459,7 @@ impl Match {
         self.update_army(dt);
         self.effects(dt);
         self.army.retain(|m| m.hp > 0.);
+        self.habitat.update(dt, self.time, &self.units, &self.army);
         let player = self.units[0];
         let focus = player.pos * 0.48 + self.aim.map_or(P::default(), |aim| aim.dir * 28.);
         // Keep the whole 640x480 orthographic footprint on the landscape
@@ -530,6 +582,7 @@ impl Match {
         self.units[0].attack = 0.39;
         self.units[0].face = aim.dir;
         self.cooldown[aim.slot] = COOLDOWNS[aim.slot];
+        self.cues |= [Cue::Wind, Cue::Chime, Cue::Rush, Cue::Rise][aim.slot].bit();
         self.launch(spell, from, dest, 0);
     }
     fn launch(&mut self, spell: Spell, from: P, to: P, team: usize) {
@@ -659,6 +712,7 @@ impl Match {
             let p = self.army[i].pos;
             let team = self.army[i].team;
             let enemy = 1 - team;
+            self.army[i].velocity = P::default();
             self.army[i].next -= dt;
             let foe = self
                 .army
@@ -685,6 +739,7 @@ impl Match {
             } else {
                 let dir = (SITES[enemy] - p).unit();
                 self.army[i].pos = motion(p, dir * (29. * dt), SOLDIER, true);
+                self.army[i].velocity = self.army[i].pos - p;
             }
         }
         for (team, &base) in SITES.iter().enumerate() {
@@ -721,6 +776,14 @@ impl Match {
                 continue;
             }
             self.spells[k].pulses += 1;
+            let mut contact = false;
+            let mut primary = false;
+            let mut axis = (fx.to - fx.from).unit();
+            if fx.spell == Spell::Return && fx.phase() > 0.445 {
+                axis = axis * -1.;
+            }
+            let heavy = matches!(fx.spell, Spell::Blink | Spell::Blast)
+                || fx.spell == Spell::Helix && matches!(fx.pulses, 0 | 3);
             for (id, u) in self.units.iter_mut().enumerate() {
                 if u.hp <= 0. {
                     continue;
@@ -734,10 +797,24 @@ impl Match {
                     continue;
                 }
                 if heal {
+                    if u.hp >= PLAYER_HP {
+                        continue;
+                    }
+                    self.cues |= Cue::Mend.bit();
                     u.hp = (u.hp + amount).min(PLAYER_HP);
                 } else {
                     u.hp = (u.hp - amount).max(0.);
-                    u.flash = 0.13;
+                    contact = true;
+                    primary = primary || id == 0 || fx.team == 0;
+                    u.flash = if heavy { 0.15 } else { 0.105 };
+                    u.recoil = axis
+                        * if heavy {
+                            8.
+                        } else if fx.spell == Spell::Return {
+                            4.
+                        } else {
+                            0.
+                        };
                     if fx.spell == Spell::Orbit {
                         u.slow = 0.88;
                     }
@@ -745,11 +822,12 @@ impl Match {
                         u.respawn = 3.2;
                         self.score[fx.team] += 1;
                     }
-                    if id == 0 || fx.spell == Spell::Helix {
-                        self.shake = 0.077;
-                    }
                 }
                 self.hits.push(Hit {
+                    spell: fx.spell,
+                    axis,
+                    height: 24.,
+                    heavy,
                     at: u.pos,
                     value: amount as i32,
                     left: 0.55,
@@ -761,7 +839,21 @@ impl Match {
             }
             for m in &mut self.army {
                 if m.team != fx.team && m.hp > 0. {
-                    m.hp -= fx.damage(m.pos);
+                    let damage = fx.damage(m.pos);
+                    if damage > 0. {
+                        m.hp -= damage;
+                        contact = true;
+                        self.hits.push(Hit {
+                            at: m.pos,
+                            height: 9.,
+                            axis,
+                            spell: fx.spell,
+                            heavy: false,
+                            value: 0,
+                            left: 0.31,
+                            healed: false,
+                        });
+                    }
                 }
             }
             let enemy = 1 - fx.team;
@@ -774,7 +866,37 @@ impl Match {
             } else {
                 0.22
             };
-            self.tower[enemy] = (self.tower[enemy] - fx.damage(SITES[enemy]) * scale).max(0.);
+            let amount = fx.damage(SITES[enemy]) * scale;
+            if amount > 0. && self.tower[enemy] > 0. {
+                contact = true;
+                self.tower[enemy] = (self.tower[enemy] - amount).max(0.);
+                self.hits.push(Hit {
+                    at: SITES[enemy],
+                    height: 33.,
+                    axis,
+                    spell: fx.spell,
+                    heavy: false,
+                    value: 0,
+                    left: 0.31,
+                    healed: false,
+                });
+            }
+            if contact {
+                let cue = if heavy && primary {
+                    Cue::Drum
+                } else if primary && fx.spell != Spell::Bolt {
+                    Cue::Crack
+                } else {
+                    Cue::Tap
+                };
+                self.cues |= cue.bit();
+                if primary && heavy {
+                    self.hit_stop = 0.045;
+                    self.shake = 0.105;
+                } else if primary && fx.spell == Spell::Return {
+                    self.shake = self.shake.max(0.05);
+                }
+            }
         }
         self.spells.retain(|fx| fx.age < fx.spell.lifetime());
     }
@@ -784,6 +906,36 @@ impl Match {
 mod tests {
     use super::*;
 
+    #[test]
+    fn heavy_contact_pauses_motion_but_not_the_clock_or_input() {
+        let mut g = Match::new(false);
+        g.army.clear();
+        g.units[1].pos = P(0., 0.);
+        g.launch(Spell::Helix, P(-70., 0.), P(120., 0.), 0);
+        g.effects(0.67);
+        assert!(g.cues & Cue::Drum.bit() != 0 && g.hit_stop > 0.);
+        let at = g.units[1].pos;
+        let input = Input {
+            press: [true, false, false, false],
+            down: [true, false, false, false],
+            ..Input::default()
+        };
+        g.step(0.02, input);
+        assert_eq!(at, g.units[1].pos);
+        assert_eq!(g.time, 0.02);
+        assert_eq!(g.cues, 0);
+        assert!(g.aim.is_some());
+    }
+
+    #[test]
+    fn whiff_has_no_hit_sparks_recoil_or_percussion() {
+        let mut g = Match::new(false);
+        g.launch(Spell::Helix, P(-255., -200.), P(-240., -150.), 0);
+        for _ in 0..60 {
+            g.effects(1. / 30.);
+        }
+        assert!(g.hits.is_empty() && g.cues == 0 && g.hit_stop == 0. && g.shake == 0.);
+    }
     #[test]
     fn blink_preview_and_destination_agree_at_each_bank() {
         for dir in [P(1., 0.), P(-1., 0.), P(0., 1.), P(0., -1.)] {

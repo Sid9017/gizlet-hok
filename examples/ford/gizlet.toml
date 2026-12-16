@@ -3,10 +3,10 @@ name = "Moonford"
 kind = "app"
 category = "game"
 subcategories = ["action"]
-version = "0.1.0"
+version = "0.2.0"
 runtime = 1
 description = "Practice four spells in a short offline 2v2 river skirmish."
-color = "#273456"
+color = "#29685c"
 icon = "assets/icon.png"
 
 [names]

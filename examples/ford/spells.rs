@@ -73,7 +73,7 @@ impl Renderer {
         self.patch(2, p, P(size, size), 0., tint);
     }
     pub fn shadow(&self, p: P, radius: f32) {
-        self.patch(3, p + P(3., 1.), P(3.3, 1.65) * radius, 0., fade(INK, 0.92));
+        self.patch(3, p + P(3., 1.), P(3.3, 1.65) * radius, 0., fade(INK, 0.64));
     }
     pub fn disc(&self, p: P, radius: f32, tint: Color) {
         self.patch(4, p, P(radius * 2., radius * 2.), 0., tint);
@@ -202,7 +202,7 @@ pub fn floor(vw: &Renderer, g: &Match, lens: &Lens) {
                     _ => (78., rgb(255, 110, 46)),
                 };
                 vw.halo(q, rad, fade(ink, 0.96 * a));
-                vw.halo(q, rad - 4., fade(ink, 0.72 * a));
+                vw.patch(4, q, P(2., 1.5) * rad, 0., fade(ink, a * 0.14));
                 vw.shock(q, rad, fade(ink, 0.37 * a));
                 if t < 0. {
                     vw.halo(q, rad * (-t / fx.spell.windup()), fade(WHITE, 0.7));
@@ -233,7 +233,7 @@ pub fn floor(vw: &Renderer, g: &Match, lens: &Lens) {
                     vw.shock(q, rad * (t * 1.7).fract(), fade(ink, a));
                 } else {
                     vw.shock(q, rad * (t * 4.).min(1.), fade(GOLD, a));
-                    for k in 0..11 {
+                    for k in 0..6 {
                         let axis = polar(k as f32 * 2.4);
                         let peak = q + flat(axis * (42. + (k as f32).sin() * 18.));
                         let knee = mix(q, peak, 0.58) + normal(axis) * 6.;
@@ -247,8 +247,8 @@ pub fn floor(vw: &Renderer, g: &Match, lens: &Lens) {
                 if t < 0. {
                     guide(vw, p, p + fx.to - fx.from, 29., RED);
                 } else {
-                    for j in 0..13 {
-                        let at = mix(p, q, j as f32 / 12.);
+                    for j in 0..9 {
+                        let at = mix(p, q, j as f32 / 8.);
                         let angle = fx.age * 12. + j as f32 * 15.74;
                         let tip = at + P(angle.cos() * 11., -12. - angle.sin() * 8.);
                         let root = at + P(-9., 6. * angle.sin());
@@ -261,8 +261,13 @@ pub fn floor(vw: &Renderer, g: &Match, lens: &Lens) {
                 }
             }
             Spell::Helix => {
-                guide(vw, p, p + fx.to - fx.from, 41., fade(LILAC, a));
                 if t < 0. {
+                    guide(vw, p, p + fx.to - fx.from, 41., fade(LILAC, a));
+                    for k in 0..7 {
+                        let u = (k as f32 * 0.143 + t * 1.8).rem_euclid(1.);
+                        let spark = p + flat(polar(t * 6. + k as f32 * 2.4)) * (66. - 54. * u);
+                        vw.star(spark, 16. * u, fade(CREAM, u));
+                    }
                     vw.halo(p, 26. + 19. * (-t), fade(LILAC, a));
                 }
             }
@@ -304,8 +309,8 @@ pub fn above(vw: &Renderer, g: &Match, lens: &Lens) {
                 let phase = t * 7.;
                 let strands = |u: f32, sgn: f32| {
                     let step = portion * u;
-                    let angle = TAU * step * 2.52 - phase;
-                    let twist = sgn * angle.sin() * 26. * (step * 6.).min(1.);
+                    let angle = TAU * step * 2.08 - phase;
+                    let twist = sgn * angle.sin() * 22. * (step * 6.).min(1.);
                     let lift = sgn * angle.cos() * 8.;
                     mix(p, q, step) + axis * twist + P(0., lift)
                 };
@@ -313,21 +318,21 @@ pub fn above(vw: &Renderer, g: &Match, lens: &Lens) {
                     let path = |u| strands(u, strand);
                     let radius = |u: f32| {
                         (2. + 8. * (u * PI).sin().max(0.).sqrt())
-                            * (1. + strand * (u * TAU * 2.52 - phase).cos() * 0.26)
+                            * (1. + strand * (u * TAU * 2.08 - phase).cos() * 0.26)
                     };
                     silk(
                         path,
                         radius,
                         36,
                         if strand < 0. {
-                            rgb(127, 74, 254)
+                            rgb(90, 62, 196)
                         } else {
-                            rgb(218, 120, 255)
+                            rgb(255, 139, 203)
                         },
                         a,
                     );
-                    for i in 1..8 {
-                        let pt = path((i as f32 / 8. + t * 0.4).fract());
+                    for i in 1..5 {
+                        let pt = path((i as f32 / 5. + t * 0.4).fract());
                         vw.bloom(pt, 19., fade(LILAC, a * 0.45));
                         vw.star(pt, 12., fade(WHITE, a));
                     }
@@ -365,6 +370,19 @@ pub fn above(vw: &Renderer, g: &Match, lens: &Lens) {
                     BLUE,
                     a,
                 );
+                for j in 0..7 {
+                    let k = j as f32;
+                    let f = t / 0.49;
+                    let off = polar(2.4 * k + t * 3.) * (f * 25. + 5.);
+                    let leaf = mix(p, q, k / 7.) + off - P(0., (f * PI).sin() * 16.);
+                    vw.patch(
+                        4,
+                        leaf,
+                        P(12., 5.) * a,
+                        k * 79. + f * 230.,
+                        fade(if j % 2 == 0 { CREAM } else { BLUE }, a),
+                    );
+                }
                 vw.star(q, 36., fade(WHITE, a));
             }
             Spell::Bolt => {
@@ -385,11 +403,157 @@ pub fn above(vw: &Renderer, g: &Match, lens: &Lens) {
             _ => {}
         }
     }
-    for unit in &g.units {
-        if unit.flash > 0. {
-            let pt = lens.at(unit.pos) - P(0., 17.);
-            vw.bloom(pt, 31., fade(GOLD, unit.flash * 5.));
-            vw.star(pt, 38., fade(WHITE, unit.flash * 7.));
+    for hit in &g.hits {
+        contact(vw, lens, hit);
+    }
+}
+
+// Every fan is emitted at a confirmed hit and stays at the contact point.
+// A heavy hit gets a short white core and a longer follow-through. No random
+// samples or camera-relative positions, so replays stay stable across frames.
+fn contact(vw: &Renderer, lens: &Lens, h: &Hit) {
+    let age = if h.value == 0 {
+        0.31 - h.left
+    } else {
+        0.55 - h.left
+    };
+    let strength = if h.value == 0 {
+        0.43
+    } else if h.heavy {
+        1.
+    } else if h.spell == Spell::Bolt {
+        0.48
+    } else {
+        0.71
+    };
+    let t = age / (0.14 + strength * 0.21);
+    if !(0. ..1.).contains(&t) {
+        return;
+    }
+    let p = lens.at(h.at) - P(0., h.height);
+    let dir = flat(h.axis).unit();
+    let angle = dir.1.atan2(dir.0);
+    let glow = match h.spell {
+        Spell::Orbit | Spell::Helix | Spell::Return => rgb(255, 149, 219),
+        Spell::Blink => BLUE,
+        Spell::Ward => rgb(157, 255, 178),
+        _ => GOLD,
+    };
+    let fadeout = (1. - t).powi(2);
+    if h.healed {
+        vw.bloom(p, 29., fade(glow, fadeout));
+        for j in 0..4 {
+            let at = p + P((j as f32 - 1.5) * 10., (j % 2) as f32 * 7. - t * 33.);
+            vw.star(at, 13., fade(CREAM, fadeout));
         }
+        return;
+    }
+    let k = strength * (1. - t);
+    vw.bloom(p, 46. * strength, fade(glow, fadeout));
+    vw.shock(
+        p,
+        5. + (1. - fadeout) * 36. * strength,
+        fade(CREAM, fadeout),
+    );
+    if t < 0.42 {
+        vw.disc(p, (1. - t * 2.38) * strength * 10., fade(WHITE, 0.94));
+        vw.patch(
+            2,
+            p,
+            P(88., 57.) * k,
+            angle.to_degrees() + 25.,
+            fade(WHITE, 1. - t),
+        );
+    }
+    let count = if h.heavy { 9 } else { 5 };
+    for j in 0..count {
+        let f = j as f32;
+        let ray = polar(angle + f * 2.40 + h.at.0 * 0.031);
+        let reach = (1. - fadeout) * strength * (24. + 18. * (f * 3.76).cos().abs());
+        let end = p
+            + ray * (reach + 5.)
+            + dir * (strength * t * 18.)
+            + P(0., strength * (40. * t * t - 25. * t));
+        let tail = end - ray * k * (11. + 5. * (f * 7.61).cos());
+        let tint = if j % 3 == 0 { glow } else { CREAM };
+        vw.beam(tail, end, 7. * k, fade(tint, 1. - t));
+        line(tail, end, k * 2.3, fade(tint, 1. - t));
+        if h.heavy && j % 2 == 0 {
+            vw.patch(
+                4,
+                end,
+                P(7., 4.) * k,
+                f * 107. + t * 264.,
+                fade(GOLD, 1. - t),
+            );
+        }
+    }
+}
+
+// Paint simple crests at startup. The same circular art is readable at
+// both 30 px (journal) and 42 px (combat), with no square atlas edges.
+pub fn seals() -> Texture2D {
+    let mut pixels = Vec::with_capacity(256 * 256);
+    let dyes = [
+        rgb(109, 77, 179),
+        rgb(166, 76, 154),
+        rgb(16, 133, 134),
+        rgb(69, 72, 164),
+    ];
+    for j in 0..256 {
+        for i in 0..256 {
+            let id = 2 * (j / 128) + i / 128;
+            let x = ((i % 128) as f32 - 63.5) / 63.5;
+            let y = ((j % 128) as f32 - 63.5) / 63.5;
+            let p = P(x, y);
+            let d = p.len();
+            let angle = y.atan2(x);
+            let glyph = match id {
+                0 => ((p - P(-0.06, 0.04)).len() - 0.575)
+                    .max(0.49 - (p - P(0.16, -0.15)).len())
+                    .min((x - 0.29).abs() + (y + 0.28).abs() - 0.207),
+                1 => {
+                    let a = angle * 3. + d * 7.;
+                    ((a.cos() * 0.18 + d - 0.46).abs() - 0.084).min(d - 0.109)
+                }
+                2 => (0..3)
+                    .map(|k| {
+                        let delta = (k as f32 - 1.) * 0.262;
+                        ((y + x * 0.64 - delta).abs() - 0.113)
+                            .max((x - delta * 0.64).abs() - 0.462 + delta.abs() * 0.35)
+                    })
+                    .fold(1.0_f32, f32::min),
+                _ => {
+                    let u = (x - y) * 0.707;
+                    let v = (x + y) * 0.707;
+                    ((v.abs() - (u * 6.4).sin().abs() * 0.239).abs() - 0.082)
+                        .max(u.abs() - 0.62)
+                        .min((x + 0.359).abs() + (y + 0.337).abs() - 0.156)
+                }
+            };
+            let tone = 0.99 - 0.17 * y - 0.11 * d;
+            let mix = if d > 0.913 {
+                0.84
+            } else {
+                (0.5 - 30. * glyph).clamp(0., 1.)
+            };
+            let c = dyes[id];
+            let channel = |v: u8, w: u8| ((1. - mix) * v as f32 * tone + mix * w as f32) as u8;
+            pixels.push(fade(
+                rgb(channel(c.r, 255), channel(c.g, 249), channel(c.b, 218)),
+                (1. - d) * 48.,
+            ));
+        }
+    }
+    unsafe {
+        let tex = r::LoadTextureFromImage(r::Image {
+            data: pixels.as_mut_ptr().cast(),
+            width: 256,
+            height: 256,
+            mipmaps: 1,
+            format: r::PixelFormat::PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 as i32,
+        });
+        r::SetTextureFilter(tex, r::TextureFilter::TEXTURE_FILTER_BILINEAR as i32);
+        tex
     }
 }

@@ -1,0 +1,16 @@
+# Species, east, south and size. Trunks are rooted on solid ground.
+pink -202 4 1.07
+green -297 24 1.14
+pink -340 -43 0.82
+green -146 -227 0.86
+pink -89 -178 0.89
+pink 113 -263 1.13
+green 211 7 0.94
+gold 288 -44 0.86
+green 336 105 1.11
+pink -28 237 0.89
+pink 86 262 1.06
+green -96 302 0.88
+pink -228 358 1.11
+green -326 -341 0.94
+pink 381 337 1.08

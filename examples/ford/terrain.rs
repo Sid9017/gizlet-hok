@@ -3,10 +3,31 @@ use std::sync::OnceLock;
 
 // Round up the widest ground-plane projections of the exported models,
 // including their clothing and equipment, at the scales used in combat.
-pub const HERO: f32 = 38.;
+pub const HERO: f32 = 39.;
 pub const SOLDIER: f32 = 10.;
-const TOWER: f32 = 30.;
+const TOWER: f32 = 32.;
 
+// Trunks and solid architecture sit inside the bank outlines. Keep
+// explicit radii for trunks that grow out toward the edge of a ledge.
+fn trunks() -> &'static [(P, f32)] {
+    static DATA: OnceLock<Vec<(P, f32)>> = OnceLock::new();
+    DATA.get_or_init(|| {
+        include_str!("grove.txt")
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.is_empty())
+            .map(|line| {
+                let mut row = line
+                    .split_whitespace()
+                    .skip(1)
+                    .map(|v| v.parse::<f32>().unwrap());
+                (
+                    P(row.next().unwrap(), row.next().unwrap()),
+                    row.next().unwrap() * 15.,
+                )
+            })
+            .collect()
+    })
+}
 fn banks() -> &'static [Vec<P>] {
     static DATA: OnceLock<Vec<Vec<P>>> = OnceLock::new();
     DATA.get_or_init(|| {
@@ -49,6 +70,12 @@ fn blocking_normal(p: P, radius: f32) -> Option<P> {
             return Some(d.unit());
         }
     }
+    for &(center, r) in trunks() {
+        let d = p - center;
+        if d.dot(d) < (r + radius).powi(2) {
+            return Some(d.unit());
+        }
+    }
     for bank in banks() {
         let mut inside = false;
         for (a, b) in edges(bank) {
@@ -76,6 +103,9 @@ fn clear_segment(a: P, b: P, radius: f32) -> bool {
         return false;
     }
     if SITES.iter().any(|&s| along(a, b, s) < TOWER + radius) {
+        return false;
+    }
+    if trunks().iter().any(|&(p, r)| along(a, b, p) < radius + r) {
         return false;
     }
     for polygon in banks() {

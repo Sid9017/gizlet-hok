@@ -87,6 +87,17 @@ impl Actor {
         }
     }
     pub fn draw(&self, at: Point, angle: f32, size: f32, pose: f32, tint: Color) {
+        self.draw_at(at, 0., angle, size, pose, tint);
+    }
+    pub fn draw_at(
+        &self,
+        at: Point,
+        elevation: f32,
+        angle: f32,
+        size: f32,
+        pose: f32,
+        tint: Color,
+    ) {
         // The 24 fps Blender timeline is resampled at 60 fps by raylib.
         unsafe {
             let animation = r::Model {
@@ -99,7 +110,7 @@ impl Actor {
                 (pose * 2.5).min((*self.clips).keyframeCount as f32 - 1.),
             );
         }
-        draw_model(self.model, at, 0., angle, size, tint);
+        draw_model(self.model, at, elevation, angle, size, tint);
     }
 }
 impl Drop for Actor {

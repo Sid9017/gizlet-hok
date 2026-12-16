@@ -1,10 +1,12 @@
 use crate::geometry::*;
 use crate::matchplay::*;
+use crate::nature::{Foliage, water};
 use crate::{hud, spells};
 use r::{Camera3D, Color, Model, Texture2D, Vector2, Vector3};
 use raylib_sys as r;
 use std::path::Path;
 
+pub const CREAM: Color = rgb(255, 247, 218);
 pub const WHITE: Color = rgb(255, 255, 255);
 pub const INK: Color = rgb(12, 13, 34);
 pub const BLUE: Color = rgb(62, 227, 247);
@@ -82,25 +84,33 @@ impl Lens {
 }
 
 fn hero_scale(id: usize) -> f32 {
-    if id == 0 { 32. } else { 29.5 }
+    [34., 32., 32., 31.][id]
 }
 
 pub struct Renderer {
     heroes: [Actor; 4],
+    field: [Actor; 4],
     guard: Model,
     castle: Model,
     land: Model,
-    pub faces: Texture2D,
+    pub portraits: r::RenderTexture2D,
+    scene: r::RenderTexture2D,
+    edges: r::Shader,
     pub powers: Texture2D,
     pub icons: Texture2D,
     pub text: r::Font,
     pub numerals: r::Font,
     stage: r::RenderTexture2D,
+    terrain: r::Shader,
+    shade: i32,
     light: r::Shader,
     clock: i32,
+    stream: Model,
+    canopy: Foliage,
+    grass: Foliage,
 }
 
-fn river_shader() -> r::Shader {
+fn shader(program: &str) -> r::Shader {
     let shader = if unsafe { r::rlGetVersion() } == r::rlGlVersion::RL_OPENGL_ES_30 as i32 {
         "#version 300 es\nprecision highp float;\n#define SAMPLE texture\n#define OUTPUT finalColor\nin vec4 fragColor;\nin vec2 fragTexCoord;\nout vec4 finalColor;\n"
     } else if cfg!(any(feature = "gizlet-os", target_os = "emscripten")) {
@@ -108,8 +118,7 @@ fn river_shader() -> r::Shader {
     } else {
         "#version 330\n#define SAMPLE texture\n#define OUTPUT finalColor\nin vec4 fragColor;\nin vec2 fragTexCoord;\nout vec4 finalColor;\n"
     };
-    let fragment =
-        std::ffi::CString::new(format!("{shader}{}", include_str!("water.glsl"))).unwrap();
+    let fragment = std::ffi::CString::new(format!("{shader}{}", program)).unwrap();
     unsafe { r::LoadShaderFromMemory(std::ptr::null(), fragment.as_ptr()) }
 }
 
@@ -131,33 +140,52 @@ impl Renderer {
                 font
             }
         };
-        let light = river_shader();
+        let edges = shader(include_str!("edges.glsl"));
+        let scene = unsafe { r::LoadRenderTexture(640, 480) };
+        let terrain = shader(include_str!("terrain.glsl"));
+        let light = shader(include_str!("water.glsl"));
+        let stream = load_model(&root.join("stream.glb"));
         let land = load_model(&root.join("valley.glb"));
         let stage = unsafe { r::LoadRenderTexture(640, 480) };
         unsafe {
+            assert!(edges.id != r::rlGetShaderIdDefault(), "Edge shader failed");
+            r::SetTextureFilter(
+                scene.texture,
+                r::TextureFilter::TEXTURE_FILTER_BILINEAR as i32,
+            );
             assert!(light.id != r::rlGetShaderIdDefault(), "River shader failed");
+            assert_ne!(terrain.id, r::rlGetShaderIdDefault());
             for i in 0..land.materialCount as usize {
-                let material = &mut *land.materials.add(i);
-                if (*material.maps).texture.id != r::rlGetTextureIdDefault() {
-                    material.shader = light;
-                }
+                (*land.materials.add(i)).shader = terrain;
+            }
+            for i in 0..stream.materialCount as usize {
+                (*stream.materials.add(i)).shader = light;
             }
             r::SetTextureFilter(
                 stage.texture,
                 r::TextureFilter::TEXTURE_FILTER_BILINEAR as i32,
             );
         }
-        Self {
+        let mut renderer = Self {
+            edges,
+            scene,
+            field: ["lilac", "ember", "tide", "fern"]
+                .map(|s| Actor::load(&root.join(format!("{s}-field.glb")))),
             heroes: ["lilac", "ember", "tide", "fern"]
                 .map(|s| Actor::load(&root.join(format!("{s}.glb")))),
             guard: load_model(&root.join("guard.glb")),
             castle: load_model(&root.join("tower.glb")),
             land,
-            faces: load_texture(&root.join("cast.png")),
-            powers: load_texture(&root.join("powers.png")),
+            portraits: unsafe { r::LoadRenderTexture(512, 512) },
+            powers: spells::seals(),
             icons: spells::light_atlas(),
             stage,
+            terrain,
+            shade: unsafe { r::GetShaderLocation(terrain, c"elapsed".as_ptr()) },
             light,
+            stream,
+            canopy: Foliage::load(&root.join("boughs.glb")),
+            grass: Foliage::load(&root.join("rushes.glb")),
             clock: unsafe { r::GetShaderLocation(light, c"elapsed".as_ptr()) },
             numerals: font(
                 "inter.ttf",
@@ -165,16 +193,64 @@ impl Renderer {
                 "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZv .:/+-",
             ),
             text: font("zh.ttf", 34, include_str!("assets/letters.txt")),
+        };
+        renderer.make_portraits();
+        renderer
+    }
+    fn make_portraits(&mut self) {
+        unsafe {
+            r::BeginTextureMode(self.portraits);
+            r::ClearBackground(r::Color {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 0,
+            });
+            let view = Camera3D {
+                position: Vector3 {
+                    x: 0.,
+                    y: 0.,
+                    z: 7.,
+                },
+                target: Vector3 {
+                    x: 0.,
+                    y: 0.,
+                    z: 0.,
+                },
+                up: Vector3 {
+                    x: 0.,
+                    y: 1.,
+                    z: 0.,
+                },
+                fovy: 3.24,
+                projection: r::CameraProjection::CAMERA_ORTHOGRAPHIC as i32,
+            };
+            for (i, hero) in self.heroes.iter().enumerate() {
+                let x = if i % 2 == 0 { -0.81 } else { 0.81 };
+                let y = if i < 2 { 0.81 } else { -0.81 };
+                r::BeginScissorMode((i % 2) as i32 * 256, (i / 2) as i32 * 256, 256, 256);
+                r::BeginMode3D(view);
+                hero.draw_at(P(x, 0.), y - 1.385, -8., 0.9, 1., WHITE);
+                r::EndMode3D();
+                r::EndScissorMode();
+            }
+            r::EndTextureMode();
+            r::GenTextureMipmaps(&mut self.portraits.texture);
+            r::SetTextureFilter(
+                self.portraits.texture,
+                r::TextureFilter::TEXTURE_FILTER_TRILINEAR as i32,
+            );
         }
     }
     pub fn draw(&self, g: &Match, keyboard: bool, bare: bool) {
-        let shake = P((g.time * 197.).sin(), (g.time * 156.).cos()) * (g.shake * 21.);
+        let impulse = 0.105 - g.shake;
+        let shake = P((impulse * 104. + 1.8).sin(), (impulse * 91.).cos() * 0.64) * (g.shake * 32.);
         let lens = Lens {
             center: g.camera + shake,
         };
         let cam = lens.camera();
         unsafe {
-            r::BeginTextureMode(self.stage);
+            r::BeginTextureMode(self.scene);
             r::ClearBackground(INK);
             r::BeginMode3D(cam);
             r::SetShaderValue(
@@ -183,11 +259,20 @@ impl Renderer {
                 (&g.time as *const f32).cast(),
                 r::ShaderUniformDataType::SHADER_UNIFORM_FLOAT as i32,
             );
+            r::SetShaderValue(
+                self.terrain,
+                self.shade,
+                (&g.time as *const f32).cast(),
+                r::ShaderUniformDataType::SHADER_UNIFORM_FLOAT as i32,
+            );
             draw_model(self.land, P::default(), 0., 0., 1., WHITE);
+            draw_model(self.stream, P::default(), 0., 0., 1., WHITE);
+            self.canopy.draw(&g.habitat);
+            self.grass.draw(&g.habitat);
             r::EndMode3D();
         }
         if !bare && g.gallery {
-            self.gallery(g, keyboard);
+            self.gallery(g);
         } else if !bare {
             self.water(g, &lens);
             self.ground(g, &lens);
@@ -213,19 +298,19 @@ impl Renderer {
                     unsafe {
                         r::rlDisableDepthMask();
                     }
-                    draw_model(self.castle, *site, 0., 0., 25., fade(WHITE, 0.32));
+                    draw_model(self.castle, *site, 0., 0., 22., fade(WHITE, 0.32));
                     unsafe {
                         r::rlEnableDepthMask();
                     }
                 } else {
-                    draw_model(self.castle, *site, 0., 0., 25., WHITE);
+                    draw_model(self.castle, *site, 0., 0., 22., WHITE);
                 }
             }
             for mob in &g.army {
                 draw_model(
                     self.guard,
                     mob.pos,
-                    1.,
+                    if water(mob.pos) { -2. } else { 0. },
                     if mob.team == 0 { 126. } else { -54. },
                     14.,
                     if mob.team == 0 {
@@ -252,21 +337,75 @@ impl Renderer {
                 } else {
                     WHITE
                 };
-                self.heroes[id].draw(u.pos, angle, hero_scale(id), pose, tint);
+                let lift = if u.recoil.len() > 1. {
+                    4. * (u.flash * 20.94).sin().max(0.)
+                } else {
+                    0.
+                };
+                self.field[id].draw_at(
+                    u.pos,
+                    lift - if water(u.pos) { 3.5 } else { 0. },
+                    angle,
+                    hero_scale(id),
+                    pose,
+                    tint,
+                );
             }
             unsafe {
                 r::EndMode3D();
             }
             for (i, site) in SITES.iter().enumerate() {
                 if g.tower[i] > 0. && !obscures[i] {
-                    self.crystal(lens.at(*site) - P(0., 52.), i, g.time);
+                    self.crystal(lens.at(*site) - P(0., 54.), i, g.time);
+                }
+            }
+            for w in &g.habitat.ripples {
+                let at = lens.at(w.at);
+                let f = w.age / 0.65;
+                if f < 0.5 {
+                    for j in 0..5 {
+                        let ray = polar(j as f32 * 2.4 + w.at.0);
+                        let p = at + flat(ray * (10. + f * 35.) - w.axis * (f * 38.)) * w.size
+                            - P(0., w.size * f * (119. - 239. * f));
+                        self.patch(
+                            4,
+                            p,
+                            P(4., 7.) * ((1. - 2. * f) * w.size),
+                            ray.0 * 32.,
+                            fade(CREAM, 0.88),
+                        );
+                    }
                 }
             }
             spells::above(self, g, &lens);
+        }
+        if !bare {
+            self.petals(g.time + g.inspect_time);
+        }
+        unsafe {
+            r::EndTextureMode();
+            r::BeginTextureMode(self.stage);
+            r::ClearBackground(INK);
+            r::BeginShaderMode(self.edges);
+            r::DrawTextureRec(
+                self.scene.texture,
+                rect(0., 0., 640., -480.),
+                v(P::default()),
+                WHITE,
+            );
+            r::EndShaderMode();
+        }
+        if !bare && g.gallery {
+            hud::gallery(self, g, keyboard);
+        } else if !bare {
             hud::draw(self, g, &lens, keyboard);
         }
         unsafe {
             r::EndTextureMode();
+            #[cfg(target_os = "macos")]
+            if !r::IsWindowReady() {
+                return;
+            }
             let (w, h) = (r::GetScreenWidth() as f32, r::GetScreenHeight() as f32);
             let scale = (w / 640.).min(h / 480.);
             r::BeginDrawing();
@@ -288,8 +427,8 @@ impl Renderer {
         }
     }
 
-    fn gallery(&self, g: &Match, keyboard: bool) {
-        fill(P(0., 0.), 640., 480., fade(INK, 0.86));
+    fn gallery(&self, g: &Match) {
+        fill(P(0., 0.), 640., 480., fade(rgb(17, 50, 51), 0.39));
         let i = g.chosen;
         let light = [LILAC, RED, BLUE, GOLD][i];
         self.bloom(P(308., 222.), 264., fade(light, 0.26));
@@ -301,7 +440,7 @@ impl Renderer {
             },
             target: Vector3 {
                 x: 0.,
-                y: 0.98,
+                y: 1.126,
                 z: 0.,
             },
             up: Vector3 {
@@ -309,13 +448,11 @@ impl Renderer {
                 y: 1.,
                 z: 0.,
             },
-            fovy: 2.77,
+            fovy: 2.96,
             projection: r::CameraProjection::CAMERA_ORTHOGRAPHIC as i32,
         };
         self.shadow(P(308., 407.), 99.);
-        for r in [118., 122., 129.] {
-            self.patch(1, P(308., 407.), P(2.17, 0.45) * r, 0., fade(GOLD, 0.73));
-        }
+        self.patch(1, P(308., 407.), P(226., 49.), 0., fade(CREAM, 0.54));
         let frame = if g.pose > 0. {
             49. + (1. - g.pose) * 11.9
         } else {
@@ -325,7 +462,7 @@ impl Renderer {
             r::BeginMode3D(view);
         }
         self.heroes[i].draw(
-            P(-0.07, 0.),
+            P(-0.117, 0.),
             -9. + g.yaw + 10. * (g.inspect_time * 1.33).sin(),
             1.,
             frame,
@@ -334,15 +471,14 @@ impl Renderer {
         unsafe {
             r::EndMode3D();
         }
-        hud::gallery(self, g, keyboard);
     }
     fn water(&self, g: &Match, lens: &Lens) {
-        for lamp in [P(-263., -59.), P(81., -261.), P(67., 322.)] {
-            let p = lens.at(lamp);
+        for lamp in [P(-249., 12.), P(65., -224.), P(268., 50.), P(-117., 264.)] {
+            let p = lens.at(lamp) - P(0., 26.);
             self.bloom(p, 29., fade(rgb(255, 155, 55), 0.47));
             self.star(p, 13. + (g.time * 3.).sin() * 1.3, GOLD);
         }
-        for i in 0..39 {
+        for i in 0..22 {
             let phase = i as f32 * 13.871;
             let t = g.time * 0.8 + phase;
             let p = P(phase.cos(), phase.sin()) * (41. + 28. * (3. * phase).sin())
@@ -356,24 +492,44 @@ impl Renderer {
                 );
             }
         }
-        for (index, u) in g.units.iter().enumerate() {
-            if u.hp > 0. && u.pos.dot(P(0.66, -0.75)).abs() < 75. {
-                for k in 0..2 {
-                    let f = (g.time * 1.14 + k as f32 * 0.5 + index as f32 * 0.26).fract();
-                    self.halo(
-                        lens.at(u.pos - u.face * if u.walking { f * 31. } else { 0. }),
-                        11. + f * 24.,
-                        fade(rgb(170, 231, 251), (1. - f) * 0.50),
-                    );
-                }
-            }
+        for w in &g.habitat.ripples {
+            let f = w.age / 0.65;
+            let p = lens.at(w.at);
+            self.halo(
+                p,
+                w.size * (10. + 28. * f),
+                fade(rgb(213, 255, 249), 0.95 * (1. - f)),
+            );
+            self.halo(
+                p,
+                w.size * (7. + 19. * f),
+                fade(rgb(221, 255, 252), 0.59 * (1. - f)),
+            );
         }
     }
 
+    fn petals(&self, time: f32) {
+        for i in 0..26 {
+            let f = i as f32;
+            let t = time * (0.72 + (f * 4.39).cos() * 0.25);
+            let p = P(
+                (f * 317. + t * 37. + 9. * (f + t * 1.3).sin()).rem_euclid(680.) - 20.,
+                (f * 161. + t * 17. + 12. * (f + t * 1.95).cos()).rem_euclid(516.) - 18.,
+            );
+            let w = if i % 6 == 0 { 8. } else { 4.6 };
+            self.patch(
+                4,
+                p,
+                P(w, 1. + w * 0.5 * (t * 2.8 + f).cos().abs()),
+                f * 34. + t * 86.,
+                fade(rgb(255, 202, 209), 0.85),
+            );
+        }
+    }
     fn ground(&self, g: &Match, lens: &Lens) {
         for (i, base) in SITES.iter().enumerate() {
             let p = lens.at(*base);
-            self.shadow(p, 46.);
+            self.shadow(p, 36.);
             self.halo(p, 32., fade(team(i), 0.86));
         }
         for m in &g.army {
@@ -394,46 +550,17 @@ impl Renderer {
     }
 
     fn crystal(&self, at: P, side: usize, t: f32) {
-        let p = at + P(0., (t * 2.).sin() * 1.5);
-        let color = if side == 0 {
-            rgb(42, 155, 255)
-        } else {
-            rgb(255, 55, 61)
-        };
-        self.bloom(p, 39., fade(color, 0.74));
-        let top = p - P(0., 20.);
-        let bottom = p + P(0., 13.);
-        let points = [p - P(11., 2.), p + P(-2., 3.), p + P(10., -2.)];
-        triangle(top, points[0], points[1], color);
-        triangle(
-            top,
-            points[1],
-            points[2],
-            if side == 0 {
-                rgb(95, 248, 255)
-            } else {
-                rgb(255, 162, 91)
-            },
-        );
-        triangle(
-            bottom,
-            points[1],
-            points[0],
-            if side == 0 {
-                rgb(56, 80, 204)
-            } else {
-                rgb(165, 35, 77)
-            },
-        );
-        triangle(bottom, points[2], points[1], color);
-        self.star(points[1], 20., WHITE);
+        let c = team(side);
+        let p = at - P(0., 5. + 1.6 * (t * 2.5).sin());
+        self.bloom(p, 24., fade(c, 0.65));
+        self.disc(p, 7., c);
+        self.star(p, 14., WHITE);
     }
-
     // Check the animated vertices from the same GLBs and animation frames
     // used in combat. Catch changes to poses that outgrow collision discs.
     #[cfg(target_os = "macos")]
     pub fn inspect_clearance(&self) {
-        for (id, actor) in self.heroes.iter().enumerate() {
+        for (id, actor) in self.field.iter().enumerate() {
             let mut radius = 0.0_f32;
             for frame in 0..=153 {
                 unsafe {
@@ -468,6 +595,43 @@ impl Renderer {
         }
     }
     #[cfg(target_os = "macos")]
+    pub fn icon_export(&self, path: &Path) {
+        unsafe {
+            let dst = r::LoadRenderTexture(512, 512);
+            r::BeginTextureMode(dst);
+            r::ClearBackground(rgb(30, 103, 110));
+            self.disc(P(256., 260.), 229., rgb(255, 218, 129));
+            self.bloom(P(191., 133.), 198., CREAM);
+            r::BeginMode3D(Camera3D {
+                position: Vector3 {
+                    x: 0.,
+                    y: 1.6,
+                    z: 7.,
+                },
+                target: Vector3 {
+                    x: 0.,
+                    y: 1.48,
+                    z: 0.,
+                },
+                up: Vector3 {
+                    x: 0.,
+                    y: 1.,
+                    z: 0.,
+                },
+                fovy: 1.82,
+                projection: r::CameraProjection::CAMERA_ORTHOGRAPHIC as i32,
+            });
+            self.heroes[0].draw(P(0., 0.), -12., 1., 2., WHITE);
+            r::EndMode3D();
+            r::EndTextureMode();
+            let mut image = r::LoadImageFromTexture(dst.texture);
+            r::ImageFlipVertical(&mut image);
+            assert!(r::ExportImage(image, filename(path).as_ptr()));
+            r::UnloadImage(image);
+            r::UnloadRenderTexture(dst);
+        }
+    }
+    #[cfg(target_os = "macos")]
     pub fn capture(&self, path: &Path) {
         unsafe {
             let mut image = r::LoadImageFromTexture(self.stage.texture);
@@ -477,24 +641,23 @@ impl Renderer {
         }
     }
 }
-fn triangle(a: P, b: P, c: P, color: Color) {
-    unsafe {
-        r::DrawTriangle(v(a), v(b), v(c), color);
-    }
-}
 impl Drop for Renderer {
     fn drop(&mut self) {
         unsafe {
-            for model in [self.land, self.guard, self.castle] {
+            for model in [self.land, self.guard, self.castle, self.stream] {
                 release_model(model);
             }
-            for tex in [self.faces, self.icons, self.powers] {
+            r::UnloadShader(self.edges);
+            r::UnloadRenderTexture(self.scene);
+            r::UnloadRenderTexture(self.portraits);
+            for tex in [self.icons, self.powers] {
                 r::UnloadTexture(tex);
             }
             r::UnloadFont(self.text);
             r::UnloadFont(self.numerals);
             r::UnloadRenderTexture(self.stage);
             r::UnloadShader(self.light);
+            r::UnloadShader(self.terrain);
         }
     }
 }

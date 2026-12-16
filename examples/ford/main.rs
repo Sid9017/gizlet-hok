@@ -1,8 +1,13 @@
+#[allow(dead_code)]
 #[path = "../../src/geometry.rs"]
 mod geometry;
 mod hud;
 mod matchplay;
+mod nature;
+#[cfg(target_os = "macos")]
+mod offscreen;
 mod render;
+mod sound;
 mod spells;
 mod terrain;
 
@@ -18,6 +23,7 @@ struct App {
     keys: u32,
     renderer: Renderer,
     keyboard: bool,
+    audio: sound::Engine,
 }
 
 impl App {
@@ -63,7 +69,12 @@ impl App {
         let active = unsafe { r::IsWindowFocused() };
         if active {
             let dt = unsafe { r::GetFrameTime() }.min(0.0667);
+            let unlock = input.start
+                || input.attack
+                || input.motion.len() > 0.1
+                || input.press.contains(&true);
             self.game.step(dt, input);
+            self.audio.play(self.game.cues, unlock);
         } else {
             self.game.suspend();
         }
@@ -87,7 +98,136 @@ fn assets() -> PathBuf {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn export(path: std::ffi::OsString) {
+    let _context = offscreen::Context::new();
+    let renderer = Renderer::new(&assets());
+    let mut game = Match::new(true);
+    let dir = PathBuf::from(path);
+    std::fs::create_dir_all(&dir).unwrap();
+    game.camera = P::default();
+    renderer.draw(&game, false, true);
+    renderer.capture(&dir.join("terrain.png"));
+    let quick = std::env::var_os("FORD_STILLS").is_some();
+
+    renderer.inspect_clearance();
+    renderer.icon_export(&dir.join("icon.png"));
+    for (name, axis) in [
+        ("west", P(-1., 0.)),
+        ("north", P(0., -1.)),
+        ("east", P(1., 0.)),
+        ("south", P(0., 1.)),
+    ] {
+        game = Match::new(false);
+        let pos = terrain::motion(P::default(), axis * 300., terrain::HERO, false);
+        game.units[0].pos = pos;
+        game.units[0].face = axis;
+        game.camera = P(
+            (pos.0 * 0.48).clamp(-82., 82.),
+            (pos.1 * 0.48).clamp(-52., 70.),
+        );
+        renderer.draw(&game, false, false);
+        renderer.capture(&dir.join(format!("wall-{name}.png")));
+    }
+    for chosen in 0..4 {
+        game.gallery = true;
+        game.camera = P::default();
+        game.chosen = chosen;
+        renderer.draw(&game, false, false);
+        renderer.capture(&dir.join(format!("hero-{chosen}.png")));
+        for (name, yaw, pose) in [("side", 58., 0.), ("strike", 0., 0.325), ("back", 153., 0.)] {
+            game.yaw = yaw;
+            game.pose = pose;
+            renderer.draw(&game, false, false);
+            renderer.capture(&dir.join(format!("{name}-{chosen}.png")));
+        }
+        game.pose = 0.;
+        game.yaw = 0.;
+    }
+    if !quick {
+        // Render a continuous traversal using the ordinary player input,
+        // collision, water and vegetation systems, with other actors hidden.
+        game = Match::new(false);
+        game.army.clear();
+        for u in &mut game.units[1..] {
+            u.hp = 0.;
+            u.respawn = 100.;
+        }
+        game.units[0].pos = P(-54., 18.);
+        game.units[0].hp = 240.;
+        for i in 0..195 {
+            let direction = match i {
+                0..=28 => P(-1., 0.20),
+                29..=46 => P::default(),
+                47..=116 => P(1., -0.20),
+                117..=130 => P::default(),
+                _ => P(-1., 0.15),
+            };
+            game.step(
+                1. / 30.,
+                Input {
+                    motion: direction,
+                    ..Default::default()
+                },
+            );
+            renderer.draw(&game, false, false);
+            renderer.capture(&dir.join(format!("walk-{i:03}.png")));
+        }
+        for chosen in 0..4 {
+            let mut pose = Match::new(false);
+            pose.gallery = true;
+            pose.camera = P::default();
+            pose.chosen = chosen;
+            for i in 0..57 {
+                pose.step(
+                    1. / 30.,
+                    Input {
+                        start: i == 32,
+                        look: P(
+                            if i < 19 {
+                                0.25
+                            } else if i < 34 {
+                                -0.38
+                            } else {
+                                0.
+                            },
+                            0.,
+                        ),
+                        ..Default::default()
+                    },
+                );
+                renderer.draw(&pose, false, false);
+                renderer.capture(&dir.join(format!("pose-{:03}.png", chosen * 57 + i)));
+            }
+        }
+    }
+    game = Match::new(true);
+    let mut track = sound::Review::new(15);
+    for i in 0..450 {
+        game.step(1. / 30., Input::default());
+        track.add(i, game.cues);
+        if quick
+            && ![
+                0, 31, 41, 58, 66, 67, 69, 73, 75, 78, 84, 90, 103, 121, 148, 181, 209, 350,
+            ]
+            .contains(&i)
+        {
+            continue;
+        }
+        renderer.draw(&game, false, false);
+        renderer.capture(&dir.join(format!("ford-{i:03}.png")));
+    }
+    if !quick {
+        track.write(&dir.join("ford.pcm"));
+    }
+}
+
 fn main() {
+    #[cfg(target_os = "macos")]
+    if let Some(path) = std::env::args_os().skip_while(|v| v != "--review").nth(1) {
+        export(path);
+        return;
+    }
     unsafe {
         #[cfg(feature = "gizlet-os")]
         r::InitWindow(0, 0, c"Moonford".as_ptr());
@@ -104,58 +244,11 @@ fn main() {
         keys: 0,
         renderer: Renderer::new(&assets()),
         keyboard: false,
+        audio: sound::Engine::default(),
     };
     #[cfg(not(target_os = "emscripten"))]
     {
         let mut app = app;
-        #[cfg(target_os = "macos")]
-        if let Some(path) = std::env::args_os().skip_while(|v| v != "--review").nth(1) {
-            let dir = PathBuf::from(path);
-            std::fs::create_dir_all(&dir).unwrap();
-            app.game.camera = P::default();
-            app.renderer.draw(&app.game, false, true);
-            app.renderer.capture(&dir.join("terrain.png"));
-            let quick = std::env::var_os("FORD_STILLS").is_some();
-            unsafe {
-                r::SetTargetFPS(0);
-            }
-            app.renderer.inspect_clearance();
-            for (name, axis) in [
-                ("west", P(-1., 0.)),
-                ("north", P(0., -1.)),
-                ("east", P(1., 0.)),
-                ("south", P(0., 1.)),
-            ] {
-                app.game = Match::new(false);
-                let pos = terrain::motion(P::default(), axis * 300., terrain::HERO, false);
-                app.game.units[0].pos = pos;
-                app.game.units[0].face = axis;
-                app.game.camera = P(
-                    (pos.0 * 0.48).clamp(-82., 82.),
-                    (pos.1 * 0.48).clamp(-52., 70.),
-                );
-                app.renderer.draw(&app.game, false, false);
-                app.renderer.capture(&dir.join(format!("wall-{name}.png")));
-            }
-            for chosen in 0..4 {
-                app.game.gallery = true;
-                app.game.chosen = chosen;
-                app.renderer.draw(&app.game, false, false);
-                app.renderer
-                    .capture(&dir.join(format!("hero-{chosen}.png")));
-            }
-            app.game = Match::new(true);
-            for i in 0..450 {
-                app.game.step(1. / 30., Input::default());
-                if quick && ![0, 31, 41, 58, 69, 73, 84, 103, 121, 148, 181, 209, 350].contains(&i)
-                {
-                    continue;
-                }
-                app.renderer.draw(&app.game, false, false);
-                app.renderer.capture(&dir.join(format!("ford-{i:03}.png")));
-            }
-            app.game.quit = true;
-        }
         while !app.game.quit && !unsafe { r::WindowShouldClose() } {
             app.step();
         }

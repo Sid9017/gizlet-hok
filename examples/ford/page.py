@@ -1,11 +1,14 @@
 """Bundle the same Rust/Wasm build for a hosted player or offline file review."""
 
+import base64
 import html
 import sys
 from pathlib import Path
 
 out = Path(sys.argv[1])
 shell = Path(__file__).with_name("review.html").read_text()
+icon = Path(__file__).with_name("assets") / "icon.png"
+shell = shell.replace("__ICON__", "data:image/png;base64," + base64.b64encode(icon.read_bytes()).decode())
 (out / "index.html").write_text(shell)
 standalone = shell
 for name in ("input.js", "ford.js"):

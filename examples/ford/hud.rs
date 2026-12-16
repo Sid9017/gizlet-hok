@@ -4,8 +4,8 @@ use raylib_sys as r;
 use std::ffi::CString;
 
 const PAPER: Color = rgb(255, 245, 213);
-const EDGE: Color = rgb(181, 149, 106);
-const GLASS: Color = rgb(24, 24, 48);
+const EDGE: Color = rgb(250, 243, 201);
+const GLASS: Color = rgb(19, 55, 56);
 const GREEN: Color = rgb(125, 241, 124);
 const LABELS: [&str; 4] = ["回月刃", "星潮阵", "掠影", "双星螺旋"];
 
@@ -35,18 +35,22 @@ impl Renderer {
         }
     }
     fn icon(&self, portrait: bool, i: usize, p: P, width: f32) {
-        let tex = if portrait { self.faces } else { self.powers };
-        let w = tex.width as f32 * 0.5;
-        let h = tex.height as f32 * 0.5;
+        let tex = if portrait {
+            self.portraits.texture
+        } else {
+            self.powers
+        };
+        let cell = tex.width as f32 * 0.5;
+        let row = (i / 2) as f32;
+        let frame = if portrait {
+            rect((i % 2) as f32 * cell, (1. - row) * cell, cell, -cell)
+        } else {
+            rect((i % 2) as f32 * cell, row * cell, cell, cell)
+        };
         unsafe {
             r::DrawTexturePro(
                 tex,
-                rect(
-                    w * (i % 2) as f32 + 2.,
-                    h * (i / 2) as f32 + 2.,
-                    w - 4.,
-                    h - 4.,
-                ),
+                frame,
                 rect(p.0, p.1, width, width),
                 v(P(width / 2., width / 2.)),
                 0.,
@@ -54,13 +58,30 @@ impl Renderer {
             );
         }
     }
+    fn ink(&self, text: &str, x: i32, y: i32, size: f32) {
+        let font = if text.is_ascii() {
+            self.numerals
+        } else {
+            self.text
+        };
+        let c = CString::new(text).unwrap();
+        unsafe {
+            let dim = r::MeasureTextEx(font, c.as_ptr(), size, 0.);
+            let at = P(
+                (x as f32 - dim.x * 0.5).round(),
+                (y as f32 - dim.y * 0.5).round(),
+            );
+            r::DrawTextEx(font, c.as_ptr(), v(at), size, 0., GLASS);
+        }
+    }
     fn radar(&self, g: &Match) {
-        panel(542, 382, 90, 90, EDGE);
-        let map = |p: P| P(587. + p.0 * 0.152, 427. + p.1 * 0.193);
+        self.disc(P(585., 425.), 46., fade(CREAM, 0.39));
+        self.disc(P(585., 425.), 43., fade(GLASS, 0.59));
+        let map = |p: P| P(585. + p.0 * 0.118, 425. + p.1 * 0.144);
         let a = map(SITES[0]);
         let b = map(SITES[1]);
-        line(P(a.0, b.1), P(b.0, a.1), 10., rgb(33, 67, 94));
-        line(a, b, 5., rgb(109, 104, 120));
+        line(P(a.0, b.1), P(b.0, a.1), 11., fade(rgb(94, 214, 205), 0.35));
+        line(a, b, 6., fade(CREAM, 0.44));
         line(a, b, 1., rgb(203, 176, 137));
         for (i, pos) in SITES.iter().enumerate() {
             self.disc(map(*pos), 4.4, team(i));
@@ -76,30 +97,39 @@ impl Renderer {
             self.disc(p, 4., INK);
             self.disc(p, 3., if i == 0 { GREEN } else { team(side(i)) });
         }
-        let p = map(g.camera);
-        unsafe {
-            r::DrawRectangleLinesEx(rect(p.0 - 24., p.1 - 19., 48., 38.), 1., fade(PAPER, 0.60));
-        }
     }
 }
 
-fn panel(x: i32, y: i32, w: i32, h: i32, c: Color) {
-    let p = P(x as f32, y as f32);
-    let (w, h) = (w as f32, h as f32);
-    fill(p + P(3., 0.), w - 6., h, c);
-    fill(p + P(0., 3.), w, h - 6., c);
-    fill(p + P(4., 1.), w - 8., h - 2., GLASS);
-    fill(p + P(1., 4.), w - 2., h - 8., GLASS);
-    fill(p + P(3., 3.), w - 6., h - 6., INK);
-    fill(p + P(5., 4.), w - 10., 1., fade(c, 0.34));
+fn rounded(x: f32, y: f32, w: f32, h: f32, c: Color) {
+    unsafe {
+        r::DrawRectangleRounded(rect(x, y, w, h), (31. / w.min(h)).min(1.), 10, c);
+    }
 }
-
+fn panel(x: i32, y: i32, w: i32, h: i32, c: Color) {
+    let (x, y, w, h) = (x as f32, y as f32, w as f32, h as f32);
+    rounded(x, y + 2., w, h, fade(GLASS, 0.19));
+    rounded(x, y, w, h, fade(c, 0.34));
+    rounded(x + 2., y + 2., w - 4., h - 4., fade(GLASS, 0.67));
+}
+fn paper(x: i32, y: i32, w: i32, h: i32) {
+    let (x, y, w, h) = (x as f32, y as f32, w as f32, h as f32);
+    rounded(x, y + 2., w, h, fade(GLASS, 0.22));
+    rounded(x, y, w, h, fade(CREAM, 0.52));
+    rounded(
+        x + 2.,
+        y + 2.,
+        w - 4.,
+        h - 4.,
+        fade(rgb(250, 250, 212), 0.58),
+    );
+}
 fn bar(p: P, width: f32, height: f32, ratio: f32, c: Color) {
-    fill(p - P(1., 1.), width + 2., height + 2., INK);
-    fill(p, width, height, rgb(44, 33, 52));
+    rounded(p.0 - 1., p.1 - 1., width + 2., height + 2., fade(INK, 0.76));
+
     let w = width * ratio.clamp(0., 1.);
-    fill(p, w, height, c);
-    fill(p, w, 1., fade(WHITE, 0.60));
+    if w > 0. {
+        rounded(p.0, p.1, w, height, c);
+    }
 }
 
 pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
@@ -107,7 +137,7 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
         if g.tower[i] > 0. {
             let p = lens.at(*place);
             if p.1 > 116. && p.1 < 470. {
-                bar(p - P(26., 84.), 52., 5., g.tower[i] / BASE_HP, team(i));
+                bar(p - P(26., 73.), 52., 5., g.tower[i] / BASE_HP, team(i));
             }
         }
     }
@@ -119,7 +149,9 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
         {
             continue;
         }
-        bar(p - P(8., 24.), 16., 2., mob.hp / 52., team(mob.team));
+        if mob.hp < 52. {
+            bar(p - P(8., 24.), 16., 2., mob.hp / 52., team(mob.team));
+        }
     }
     let mut tags: Vec<P> = Vec::with_capacity(4);
     for (i, u) in g.units.iter().enumerate().rev() {
@@ -129,7 +161,7 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
         let p = lens.at(u.pos);
         let c = if i == 0 { GREEN } else { team(side(i)) };
         let w = if i == 0 { 54. } else { 47. };
-        let h = if i == 0 { 61. } else { 58. };
+        let h = if i == 0 { 68. } else { 64. };
         let mut tag = P(p.0, (p.1 - h).max(52.));
         while tags
             .iter()
@@ -158,6 +190,9 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
     }
     let mut labels: Vec<P> = Vec::new();
     for h in g.hits.iter().rev() {
+        if h.value == 0 {
+            continue;
+        }
         let mut p = lens.at(h.at) + P(32., -60. - (0.55 - h.left) * 64.);
         if tags
             .iter()
@@ -187,87 +222,89 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
             &value,
             p.0 as i32,
             p.1 as i32,
-            16.,
+            if h.heavy { 20. } else { 16. },
             fade(if h.healed { GREEN } else { GOLD }, h.left * 4.),
         );
     }
 
-    panel(220, 6, 200, 35, EDGE);
-    fill(P(228., 12.), 44., 23., rgb(13, 66, 80));
-    fill(P(368., 12.), 44., 23., rgb(88, 38, 55));
-    r.label(&g.score[0].to_string(), 250, 23, 21., WHITE);
-    r.label(&g.score[1].to_string(), 390, 23, 21., WHITE);
+    paper(237, 10, 166, 32);
+    r.disc(P(259., 26.), 12., rgb(32, 138, 151));
+    r.disc(P(381., 26.), 12., rgb(212, 83, 62));
+    r.label(&g.score[0].to_string(), 259, 26, 16., WHITE);
+    r.label(&g.score[1].to_string(), 381, 26, 16., WHITE);
     let secs = (TIME - g.time).max(0.).ceil() as u32;
-    r.label(
-        &format!("{:02}:{:02}", secs / 60, secs % 60),
-        320,
-        22,
-        20.,
-        PAPER,
-    );
+    r.ink(&format!("{:02}:{:02}", secs / 60, secs % 60), 320, 26, 19.);
     if g.auto {
-        panel(12, 10, 142, 26, EDGE);
+        panel(12, 12, 138, 27, EDGE);
         r.label(
             if keyboard {
                 "演示中   空格接手"
             } else {
                 "演示中   按键接手"
             },
-            83,
-            22,
+            81,
+            25,
             15.,
             PAPER,
         );
     } else {
+        panel(12, 12, 98, 27, EDGE);
         r.label(
             if keyboard { "P   PAUSE" } else { "START   II" },
-            67,
-            21,
-            15.,
+            61,
+            25,
+            14.,
             PAPER,
         );
     }
-    panel(531, 10, 96, 24, EDGE);
+    panel(527, 12, 101, 27, EDGE);
     r.label(
         if keyboard { "U   HEROES" } else { "Y   HEROES" },
-        579,
-        22,
+        577,
+        25,
         14.,
         PAPER,
     );
     let hero = g.units[0];
-    panel(10, 405, 171, 65, EDGE);
-    panel(16, 411, 53, 53, GOLD);
-    r.icon(true, 0, P(42.5, 437.5), 49.);
-    r.label("星弦", 99, 423, 17., PAPER);
-    r.label("2V2", 156, 423, 13., GOLD);
-    bar(
-        P(78., 436.),
-        93.,
-        9.,
-        hero.hp / PLAYER_HP,
-        rgb(57, 202, 155),
-    );
-    r.label(&format!("{} / 240", hero.hp.ceil()), 124, 455, 13., PAPER);
-    panel(188, 399, 264, 73, EDGE);
+    paper(13, 412, 158, 55);
+    r.icon(true, 0, P(42., 437.), 53.);
+    r.ink("星弦", 89, 429, 17.);
+    r.ink(&format!("{}", hero.hp.ceil()), 139, 429, 15.);
+    rounded(70., 444., 86., 10., fade(GLASS, 0.3));
+    if hero.hp > 0. {
+        rounded(70., 444., 86. * hero.hp / PLAYER_HP, 10., rgb(66, 166, 79));
+    }
+    panel(201, 403, 238, 65, EDGE);
     for i in 0..4 {
-        let x = 223 + i as i32 * 64;
-        let p = P(x as f32, 429.);
-        let active = g.aim.is_some_and(|aim| aim.slot == i);
+        let x = 236 + i as i32 * 56;
+        let p = P(x as f32, 428.);
+        let active = g.aim.is_some_and(|a| a.slot == i);
         let cd = g.cooldown[i];
-        panel(x - 24, 405, 48, 48, if active { BLUE } else { EDGE });
-        r.icon(false, i, p, 43.);
+        if active {
+            r.disc(p, 24., CREAM);
+        }
+        r.icon(false, i, p, if active { 44. } else { 41. });
         if cd > 0. {
-            fill(p - P(21., 21.), 42., 42., fade(INK, 0.72));
-            fill(p + P(-21., 18.), 42. * (1. - cd / COOLDOWNS[i]), 2., LILAC);
-            r.label(&format!("{:0.1}", cd), x, 428, 17., PAPER);
+            r.disc(p, 20., fade(INK, 0.69));
+            unsafe {
+                r::DrawRing(
+                    v(p),
+                    18.,
+                    20.,
+                    -90.,
+                    -90. + 360. * (1. - cd / COOLDOWNS[i]),
+                    32,
+                    fade(CREAM, 0.81),
+                );
+            }
+            r.label(&format!("{:0.1}", cd), x, 428, 16., PAPER);
         }
         let key = if keyboard {
             ["Q", "Z", "E", "C"][i]
         } else {
             ["L1", "L2", "R1", "R2"][i]
         };
-        r.label(key, x, 461, 14., if active { BLUE } else { PAPER });
+        r.label(key, x, 456, 14., if active { GOLD } else { WHITE });
     }
     r.radar(g);
     if let Some(effect) = g
@@ -315,25 +352,25 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
 
 pub fn gallery(r: &Renderer, g: &Match, keyboard: bool) {
     let chosen = g.chosen;
-    r.label("星渡河谷", 85, 46, 23., PAPER);
-    r.label("MOONFORD", 85, 73, 13., GOLD);
+    paper(26, 28, 125, 48);
+    r.ink("星渡河谷", 88, 45, 21.);
+    r.ink("MOONFORD", 88, 64, 12.);
+    panel(46, 91, 77, 291, EDGE);
     for i in 0..4 {
-        let y = 123 + i as i32 * 75;
-        let active = chosen == i;
-        panel(
-            49,
-            y - 29,
-            59,
-            59,
-            if active { GOLD } else { rgb(74, 72, 96) },
+        let p = P(84., 132. + i as f32 * 70.);
+        let active = i == chosen;
+        r.disc(
+            p,
+            if active { 31. } else { 27. },
+            fade(CREAM, if active { 0.94 } else { 0.29 }),
         );
-        r.icon(true, i, P(78., y as f32), 53.);
-        if !active {
-            fill(P(52., y as f32 - 26.), 53., 53., fade(INK, 0.48));
-        } else {
-            r.star(P(113., y as f32), 18., GOLD);
+        r.icon(true, i, p, if active { 61. } else { 53. });
+        if active {
+            r.star(p + P(29., -14.), 21., GOLD);
         }
     }
+    panel(432, 92, 185, 256, EDGE);
+    panel(123, 435, 394, 33, EDGE);
     r.label(
         ["星弦", "烬锋", "朔风", "青羽"][chosen],
         524,
