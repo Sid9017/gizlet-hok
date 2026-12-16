@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-changed=examples/ford/assets");
     println!("cargo:rerun-if-changed=assets");
     println!("cargo:rerun-if-env-changed=GIZLET_RAYLIB_LIB");
     if let Some(path) =

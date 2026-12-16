@@ -1,3 +1,4 @@
+mod geometry;
 mod view;
 
 use gizlet_device_input::{BUTTONS, Button, Frame, Input};

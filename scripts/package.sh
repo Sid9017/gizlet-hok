@@ -21,18 +21,32 @@ for target; do
       export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$PWD/scripts/zig-cc"
       export CC_aarch64_unknown_linux_gnu="$PWD/scripts/zig-cc"
       export BINDGEN_EXTRA_CLANG_ARGS_aarch64_unknown_linux_gnu="-isystem $inc/aarch64-linux-gnu -isystem $inc/generic-glibc -isystem $inc/any-linux-any"
-      cargo build --release --locked --target "$target" --features gizlet-os
+      binary=riftwatch
+      entry=riftwatch
+      manifest=gizlet.toml
+      build_args=(--release --locked --target "$target" --features gizlet-os)
+      if [[ ${FORD_DEMO:-0} == 1 ]]; then
+        binary=examples/ford
+        entry=ford
+        manifest=examples/ford/gizlet.toml
+        build_args+=(--example ford)
+      fi
+      cargo build "${build_args[@]}"
       mkdir -p dist
       tmp=$(mktemp -d "$PWD/dist/stage.XXXXXXXX")
       trap 'rm -rf -- "$tmp"' EXIT
       mkdir -p "$tmp/bin" "$tmp/assets" "$tmp/licenses"
-      cp "${CARGO_TARGET_DIR:-target}/$target/release/riftwatch" "$tmp/bin/riftwatch"
-      cp -R assets/*.glb assets/ui "$tmp/assets/"
+      cp "${CARGO_TARGET_DIR:-target}/$target/release/$binary" "$tmp/bin/$entry"
+      if [[ $entry == ford ]]; then
+        cp -R examples/ford/assets/. "$tmp/assets/"
+      else
+        cp -R assets/*.glb assets/ui "$tmp/assets/"
+      fi
       cp licenses/*.txt "$tmp/licenses/"
       device_input=$(cargo metadata --locked --format-version=1 --filter-platform "$target" | "$python" -c \
         'import json, sys; print(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"] == "gizlet-device-input"))')
       cp "$(dirname "$device_input")/LICENSE" "$tmp/licenses/gizlet-device-input-MIT.txt"
-      "$python" scripts/pack.py "$target" "$tmp"
+      "$python" scripts/pack.py "$target" "$tmp" "$manifest"
       rm -rf -- "$tmp"
       trap - EXIT
       ;;

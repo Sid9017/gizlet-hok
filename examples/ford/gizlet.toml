@@ -1,0 +1,23 @@
+id = "io.github.sid9017.moonford"
+name = "Moonford"
+kind = "app"
+category = "game"
+subcategories = ["action"]
+version = "0.1.0"
+runtime = 1
+description = "Practice four spells in a short offline 2v2 river skirmish."
+color = "#273456"
+icon = "assets/icon.png"
+
+[names]
+zh-CN = "星渡河谷"
+[descriptions]
+zh-CN = "操控星弦施放四种技能，在河道对抗中摧毁敌塔。"
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+entry = "bin/ford"
+[[packages]]
+target = "wasm32-unknown-emscripten"
+tier = "full"
+entry = "index.html"
