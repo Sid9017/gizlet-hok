@@ -11,7 +11,7 @@ void main() {
     float transmission = dot(scene,vec3(.2126,.7152,.0722));
     // Blend ivory with the blurred backdrop independently of edge coverage.
     const vec3 ivory = vec3(1., .949, .851);
-    vec3 surface = mix(vec3(transmission), ivory, .60);
+    vec3 surface = mix(vec3(transmission), ivory, .20);
     vec2 halfSize = panel.zw*.5;
     float radius = min(16.,min(halfSize.x,halfSize.y));
     if (panel.z == panel.w) radius = halfSize.x;
