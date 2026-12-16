@@ -96,6 +96,7 @@ pub struct Renderer {
     pub portraits: r::RenderTexture2D,
     scene: r::RenderTexture2D,
     edges: r::Shader,
+    frost: Frost,
     pub powers: Texture2D,
     pub icons: Texture2D,
     pub text: r::Font,
@@ -120,6 +121,85 @@ fn shader(program: &str) -> r::Shader {
     };
     let fragment = std::ffi::CString::new(format!("{shader}{}", program)).unwrap();
     unsafe { r::LoadShaderFromMemory(std::ptr::null(), fragment.as_ptr()) }
+}
+
+// Read only the scene attachment. Compositing the glass on the separate
+// HUD target keeps glyphs and portraits sharp, even on overlapping panels.
+struct Frost {
+    down: r::Shader,
+    step: i32,
+    glass: r::Shader,
+    bounds: i32,
+    levels: [r::RenderTexture2D; 2],
+}
+impl Frost {
+    fn new() -> Self {
+        let down = shader(include_str!("frost.glsl"));
+        let glass = shader(include_str!("glass.glsl"));
+        unsafe {
+            for s in [down, glass] {
+                assert_ne!(s.id, r::rlGetShaderIdDefault(), "Glass shader failed");
+            }
+            let levels = [r::LoadRenderTexture(160, 120), r::LoadRenderTexture(80, 60)];
+            for level in levels {
+                assert!(r::IsRenderTextureValid(level));
+                r::SetTextureFilter(
+                    level.texture,
+                    r::TextureFilter::TEXTURE_FILTER_BILINEAR as i32,
+                );
+                r::SetTextureWrap(level.texture, r::TextureWrap::TEXTURE_WRAP_CLAMP as i32);
+            }
+            Self {
+                down,
+                glass,
+                levels,
+                step: r::GetShaderLocation(down, c"stepUV".as_ptr()),
+                bounds: r::GetShaderLocation(glass, c"panel".as_ptr()),
+            }
+        }
+    }
+    fn prepare(&self, mut input: Texture2D) {
+        for level in self.levels {
+            let step = [1. / input.width as f32, 1. / input.height as f32];
+            unsafe {
+                r::BeginTextureMode(level);
+                r::BeginShaderMode(self.down);
+                r::SetShaderValue(
+                    self.down,
+                    self.step,
+                    step.as_ptr().cast(),
+                    r::ShaderUniformDataType::SHADER_UNIFORM_VEC2 as i32,
+                );
+                r::DrawTexturePro(
+                    input,
+                    rect(0., 0., input.width as f32, -(input.height as f32)),
+                    rect(
+                        0.,
+                        0.,
+                        level.texture.width as f32,
+                        level.texture.height as f32,
+                    ),
+                    v(P::default()),
+                    0.,
+                    WHITE,
+                );
+                r::EndShaderMode();
+                r::EndTextureMode();
+            }
+            input = level.texture;
+        }
+    }
+}
+impl Drop for Frost {
+    fn drop(&mut self) {
+        unsafe {
+            for target in self.levels {
+                r::UnloadRenderTexture(target);
+            }
+            r::UnloadShader(self.down);
+            r::UnloadShader(self.glass);
+        }
+    }
 }
 
 impl Renderer {
@@ -168,6 +248,7 @@ impl Renderer {
         }
         let mut renderer = Self {
             edges,
+            frost: Frost::new(),
             scene,
             field: ["lilac", "ember", "tide", "fern"]
                 .map(|s| Actor::load(&root.join(format!("{s}-field.glb")))),
@@ -192,7 +273,7 @@ impl Renderer {
                 34,
                 "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZv .:/+-",
             ),
-            text: font("zh.ttf", 34, include_str!("assets/letters.txt")),
+            text: font("zh.ttf", 40, include_str!("assets/letters.txt")),
         };
         renderer.make_portraits();
         renderer
@@ -240,6 +321,31 @@ impl Renderer {
                 self.portraits.texture,
                 r::TextureFilter::TEXTURE_FILTER_TRILINEAR as i32,
             );
+        }
+    }
+    pub fn panel(&self, x: i32, y: i32, w: i32, h: i32) {
+        let (x, y, w, h) = (x as f32, y as f32, w as f32, h as f32);
+        let target = self.frost.levels[1].texture;
+        let sx = target.width as f32 / 640.;
+        let sy = target.height as f32 / 480.;
+        let bounds = [x + w * 0.5, 480. - y - h * 0.5, w, h];
+        unsafe {
+            r::BeginShaderMode(self.frost.glass);
+            r::SetShaderValue(
+                self.frost.glass,
+                self.frost.bounds,
+                bounds.as_ptr().cast(),
+                r::ShaderUniformDataType::SHADER_UNIFORM_VEC4 as i32,
+            );
+            r::DrawTexturePro(
+                target,
+                rect(x * sx, (480. - y - h) * sy, w * sx, -h * sy),
+                rect(x, y, w, h),
+                v(P::default()),
+                0.,
+                WHITE,
+            );
+            r::EndShaderMode();
         }
     }
     pub fn draw(&self, g: &Match, keyboard: bool, bare: bool) {
@@ -384,6 +490,9 @@ impl Renderer {
         }
         unsafe {
             r::EndTextureMode();
+            if !bare {
+                self.frost.prepare(self.scene.texture);
+            }
             r::BeginTextureMode(self.stage);
             r::ClearBackground(INK);
             r::BeginShaderMode(self.edges);
