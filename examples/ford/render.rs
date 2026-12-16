@@ -258,7 +258,7 @@ impl Renderer {
             castle: load_model(&root.join("tower.glb")),
             land,
             portraits: unsafe { r::LoadRenderTexture(512, 512) },
-            powers: spells::seals(),
+            powers: spells::seals(&root.join("abilities.png")),
             icons: spells::light_atlas(),
             stage,
             terrain,

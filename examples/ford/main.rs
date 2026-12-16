@@ -6,6 +6,8 @@ mod matchplay;
 mod nature;
 #[cfg(target_os = "macos")]
 mod offscreen;
+mod particles;
+mod showcase;
 mod render;
 mod sound;
 mod spells;

@@ -19,6 +19,10 @@ fn sample(cue: Cue) -> Vec<i16> {
         Cue::Crack => (0.24, 159., -84., 0.37, 14.),
         Cue::Drum => (0.42, 128., -78., 0.26, 9.),
         Cue::Mend => (0.48, 620., 5., 0.01, 7.),
+        Cue::Roll => (0.64,142.,-76.,0.48,1.6),
+        Cue::Water => (0.56,365.,475.,0.18,3.4),
+        Cue::Thorn => (0.78,215.,-106.,0.74,1.8),
+        Cue::Cast => (0.135,510.,-300.,0.29,16.),
     };
     let mut pcm = Vec::with_capacity((RATE as f32 * duration) as usize);
     for k in 0..(RATE as f32 * duration) as usize {
@@ -38,6 +42,12 @@ fn sample(cue: Cue) -> Vec<i16> {
         } * (-decay * t).exp()
             * ((1. - f) * 8.).min(1.);
         let texture = if hit { white * (-42. * t).exp() } else { low };
+        let envelope = envelope * match cue{
+            Cue::Roll=> (-5.*(f*4.).fract()).exp(),
+            Cue::Water=> 0.7+0.3*(f*TAU*5.).sin(),
+            Cue::Thorn=> 0.32+f*2.,
+            _=>1.,
+        };
         let gain = match cue {
             Cue::Tap => 0.075,
             Cue::Drum => 0.44,
@@ -58,7 +68,7 @@ pub struct Engine {
     attempted: bool,
 }
 impl Engine {
-    pub fn play(&mut self, mask: u8, unlock: bool) {
+    pub fn play(&mut self, mask: u16, unlock: bool) {
         unsafe {
             if !self.attempted && unlock {
                 self.attempted = true;
@@ -104,7 +114,7 @@ impl Review {
     pub fn new(seconds: usize) -> Self {
         Self(vec![0; seconds * RATE])
     }
-    pub fn add(&mut self, frame: usize, mask: u8) {
+    pub fn add(&mut self, frame: usize, mask: u16) {
         for cue in Cue::ALL {
             if mask & cue.bit() != 0 {
                 for (dst, v) in self.0[frame * RATE / 30..].iter_mut().zip(sample(cue)) {

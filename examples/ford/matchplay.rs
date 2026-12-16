@@ -94,6 +94,13 @@ impl Unit {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Hero(usize),
+    Tower,
+    Troop,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Spell {
     Return,
     Orbit,
@@ -102,10 +109,16 @@ pub enum Spell {
     Fire,
     Blast,
     Ward,
-    Bolt,
+    Bolt(Source),
 }
 impl Spell {
     pub const KIT: [Spell; 4] = [Self::Return, Self::Orbit, Self::Blink, Self::Helix];
+    pub const fn radius(self)->f32 {
+        match self{
+            Self::Return=>36., Self::Orbit=>RADIUS,Self::Blink=>26.,Self::Helix=>41.,
+            Self::Fire=>29.,Self::Blast=>78.,Self::Ward=>68.,Self::Bolt(_)=>24.
+        }
+    }
     pub fn reach(self) -> f32 {
         match self {
             Self::Return => 232.,
@@ -115,7 +128,7 @@ impl Spell {
             Self::Fire => 265.,
             Self::Blast => 220.,
             Self::Ward => 150.,
-            Self::Bolt => 166.,
+            Self::Bolt(_) => 166.,
         }
     }
     pub fn lifetime(self) -> f32 {
@@ -127,7 +140,7 @@ impl Spell {
             Self::Fire => 1.62,
             Self::Blast => 1.58,
             Self::Ward => 1.48,
-            Self::Bolt => 0.31,
+            Self::Bolt(_) => 0.31,
         }
     }
     pub fn windup(self) -> f32 {
@@ -139,7 +152,7 @@ impl Spell {
             Self::Fire => 0.64,
             Self::Blast => 0.78,
             Self::Ward => 0.44,
-            Self::Bolt => 0.,
+            Self::Bolt(_) => 0.,
         }
     }
 }
@@ -184,40 +197,40 @@ impl Fx {
                 mix(self.from, self.to, 1. - (1. - t * 2.).abs())
                     + normal(axis) * ((t * TAU).sin() * 14.)
             }
-            Spell::Bolt => mix(self.from, self.to, t / 0.19),
+            Spell::Bolt(_) => mix(self.from, self.to, t / 0.19),
             _ => self.to,
         }
     }
 
     // Pulse geometry is shared with the renderer, in ground coordinates.
-    fn damage(self, p: P) -> f32 {
-        let t = self.phase();
+    fn damage(self,p:P)->f32{
+        let distance=match self.spell{
+            Spell::Return=>(p-self.head(self.phase())).len(),
+            Spell::Blink|Spell::Helix|Spell::Fire=>along(self.from,self.to,p),
+            _=>(p-self.to).len(),
+        };
+        if distance>=self.spell.radius(){return 0.;}
         match self.spell {
-            Spell::Return if (p - self.head(t)).len() < 36. => 18.,
-            Spell::Orbit if (p - self.to).len() < RADIUS => 10.,
-            Spell::Blink if along(self.from, self.to, p) < 26. => 22.,
-            Spell::Helix if along(self.from, self.to, p) < 41. => 23.,
-            Spell::Fire if along(self.from, self.to, p) < 29. => 22.,
-            Spell::Blast if (p - self.to).len() < 78. => 30.,
-            Spell::Ward if (p - self.to).len() < 68. => 18.,
-            Spell::Bolt if (p - self.to).len() < 24. => 13.,
-            _ => 0.,
+            Spell::Return|Spell::Ward=>18.,Spell::Orbit=>10.,
+            Spell::Blink|Spell::Fire=>22.,Spell::Helix=>23.,
+            Spell::Blast=>30.,Spell::Bolt(_)=>13.,
         }
     }
-    fn due(&self) -> bool {
-        let t = self.phase();
-        let times: &[f32] = match self.spell {
+    pub fn pulses(self)->&'static [f32] {
+        match self.spell {
             Spell::Return => &[0.09, 0.20, 0.30, 0.42, 0.55, 0.66, 0.76, 0.87],
             Spell::Orbit => &[0., 0.53, 1.06, 1.59],
             Spell::Helix => &[HELIX_TRAVEL, 0.32, 0.57, 0.77],
             Spell::Blink => &[0.08],
             Spell::Fire => &[0.1, 0.57],
-            Spell::Bolt => &[0.19],
+            Spell::Bolt(_) => &[0.19],
             _ => &[0.],
-        };
-        times
+        }
+    }
+    fn due(&self)->bool{
+        self.pulses()
             .get(self.pulses as usize)
-            .is_some_and(|&time| t >= time)
+            .is_some_and(|&time| self.phase() >= time)
     }
 }
 
@@ -237,10 +250,10 @@ pub enum Cue {
     Tap,
     Crack,
     Drum,
-    Mend,
+    Mend, Roll, Water, Thorn, Cast,
 }
 impl Cue {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 12] = [
         Self::Wind,
         Self::Chime,
         Self::Rush,
@@ -248,9 +261,9 @@ impl Cue {
         Self::Tap,
         Self::Crack,
         Self::Drum,
-        Self::Mend,
+        Self::Mend, Self::Roll, Self::Water, Self::Thorn, Self::Cast,
     ];
-    pub fn bit(self) -> u8 {
+    pub fn bit(self) -> u16 {
         1 << (self as u8)
     }
 }
@@ -283,8 +296,9 @@ pub struct Match {
     pub camera: P,
     pub shake: f32,
     pub hit_stop: f32,
-    pub cues: u8,
+    pub cues: u16,
     pub gallery: bool,
+    pub preview:Option<usize>,
     pub chosen: usize,
     pub yaw: f32,
     pub inspect_time: f32,
@@ -316,6 +330,7 @@ impl Match {
             hit_stop: 0.,
             cues: 0,
             gallery: false,
+            preview:None,
             chosen: 0,
             yaw: 0.,
             inspect_time: 0.,
@@ -424,26 +439,7 @@ impl Match {
             *left = (*left - dt).max(0.);
         }
         self.shake = (self.shake - dt).max(0.);
-        for (id, u) in self.units.iter_mut().enumerate() {
-            u.flash = (u.flash - dt).max(0.);
-            if u.flash > 0. {
-                // Slide the reaction along a wall, never displace into it.
-                u.pos = motion(u.pos, u.recoil * (dt * u.flash * 58.), HERO, true);
-            }
-            u.attack = (u.attack - dt).max(0.);
-            u.basic -= dt;
-            u.skill -= dt;
-            u.slow -= dt;
-            if u.hp <= 0. {
-                u.respawn -= dt;
-                if u.respawn <= 0. {
-                    *u = Unit::new(id);
-                    u.pos = SITES[side(id)]
-                        + forward(side(id)) * 76.
-                        + normal(forward(side(id))) * if id < 2 { 21. } else { -21. };
-                }
-            }
-        }
+        self.advance_units(dt);
         if self.units[0].hp > 0. {
             if self.auto {
                 self.choreography(dt);
@@ -478,6 +474,28 @@ impl Match {
         }
     }
 
+    pub(super) fn advance_units(&mut self,dt:f32){
+        for (id, u) in self.units.iter_mut().enumerate() {
+            u.flash = (u.flash - dt).max(0.);
+            if u.flash > 0. {
+                // Slide the reaction along a wall, never displace into it.
+                u.pos = motion(u.pos, u.recoil * (dt * u.flash * 58.), HERO, true);
+            }
+            u.attack = (u.attack - dt).max(0.);
+            u.basic -= dt;
+            u.skill -= dt;
+            u.slow -= dt;
+            if u.hp <= 0. {
+                u.respawn -= dt;
+                if u.respawn <= 0. {
+                    *u = Unit::new(id);
+                    u.pos = SITES[side(id)]
+                        + forward(side(id)) * 76.
+                        + normal(forward(side(id))) * if id < 2 { 21. } else { -21. };
+                }
+            }
+        }
+    }
     fn nearest_hero(&self, team: usize, from: P) -> Option<usize> {
         (0..4)
             .filter(|&i| side(i) != team && self.units[i].hp > 0.)
@@ -582,10 +600,16 @@ impl Match {
         self.units[0].attack = 0.39;
         self.units[0].face = aim.dir;
         self.cooldown[aim.slot] = COOLDOWNS[aim.slot];
-        self.cues |= [Cue::Wind, Cue::Chime, Cue::Rush, Cue::Rise][aim.slot].bit();
         self.launch(spell, from, dest, 0);
     }
-    fn launch(&mut self, spell: Spell, from: P, to: P, team: usize) {
+    pub(super) fn launch(&mut self, spell: Spell, from: P, to: P, team: usize) {
+        let cue=match spell{
+            Spell::Return=>Cue::Wind,Spell::Orbit=>Cue::Chime,
+            Spell::Blink=>Cue::Rush,Spell::Helix=>Cue::Rise,
+            Spell::Blast=>Cue::Thorn,Spell::Ward=>Cue::Water,Spell::Fire=>Cue::Roll,
+            Spell::Bolt(_)=>Cue::Cast,
+        };
+        if !matches!(spell,Spell::Bolt(_)) || self.preview.is_some() { self.cues|=cue.bit(); }
         self.spells.push(Fx {
             spell,
             from,
@@ -599,7 +623,7 @@ impl Match {
         let from = self.units[id].pos;
         let team = side(id);
         let enemy = 1 - team;
-        let reach = Spell::Bolt.reach();
+        let reach = Spell::Bolt(Source::Hero(id)).reach();
         let priority = (id == 0 && (SITES[enemy] - from).len() < 112.).then_some(SITES[enemy]);
         let target = priority
             .or_else(|| {
@@ -619,7 +643,7 @@ impl Match {
             self.units[id].basic = if id == 0 { 0.52 } else { 1.23 };
             self.units[id].attack = 0.28;
             self.units[id].face = (to - from).unit();
-            self.launch(Spell::Bolt, from, to, team);
+            self.launch(Spell::Bolt(Source::Hero(id)), from, to, team);
         }
     }
     fn choreography(&mut self, dt: f32) {
@@ -732,7 +756,7 @@ impl Match {
                         self.tower[enemy] = (self.tower[enemy] - 8.).max(0.);
                         SITES[enemy]
                     };
-                    self.launch(Spell::Bolt, p, at, team);
+                    self.launch(Spell::Bolt(Source::Troop), p, at, team);
                     // Small minion missiles are cosmetic after their direct strike.
                     self.spells.last_mut().unwrap().pulses = 1;
                 }
@@ -759,12 +783,12 @@ impl Match {
                 });
             if let Some(q) = target {
                 self.tower_cd[team] = 1.2;
-                self.launch(Spell::Bolt, base, q, team);
+                self.launch(Spell::Bolt(Source::Tower), base, q, team);
             }
         }
     }
 
-    fn effects(&mut self, dt: f32) {
+    pub(super) fn effects(&mut self, dt: f32) {
         for hit in &mut self.hits {
             hit.left -= dt;
         }
@@ -884,7 +908,7 @@ impl Match {
             if contact {
                 let cue = if heavy && primary {
                     Cue::Drum
-                } else if primary && fx.spell != Spell::Bolt {
+                } else if primary && !matches!(fx.spell,Spell::Bolt(_)) {
                     Cue::Crack
                 } else {
                     Cue::Tap
@@ -931,6 +955,8 @@ mod tests {
     fn whiff_has_no_hit_sparks_recoil_or_percussion() {
         let mut g = Match::new(false);
         g.launch(Spell::Helix, P(-255., -200.), P(-240., -150.), 0);
+        assert_eq!(g.cues,Cue::Rise.bit());
+        g.cues=0;
         for _ in 0..60 {
             g.effects(1. / 30.);
         }
