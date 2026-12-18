@@ -1,5 +1,7 @@
 # 星渡河谷 · Moonford
 
+首次构建前请安装 [Git LFS](https://git-lfs.com/)，在仓库中运行 `git lfs install --local` 和 `git lfs pull`。Blender 源文件、GLB 模型及 PNG、JPEG 图片由 Git LFS 管理。可用 `git lfs fsck` 校验资源。
+
 运行 `./scripts/dev.sh ford run` 进入三路 5v5。网页构建后，双击 `dist/moonford.html` 即可离线玩。项目保留了早期的[裂隙守望](#裂隙守望)和它的独立启动命令。
 
 演示期间按 `U` 或掌机 `Y` 打开选人页，左右切换英雄，按空格或 `A` 出战。也可直接确认，默认使用星弦。玩家和四名 AI 队友对抗五名 AI 对手。十位英雄同时上阵，每队各有坦克、射手、法师、辅助和刺客。
