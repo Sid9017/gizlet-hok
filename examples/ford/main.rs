@@ -1,3 +1,4 @@
+mod abilities;
 #[allow(dead_code)]
 #[path = "../../src/geometry.rs"]
 mod geometry;
@@ -28,6 +29,8 @@ struct App {
     renderer: Renderer,
     keyboard: bool,
     audio: sound::Engine,
+    #[cfg(target_os = "emscripten")]
+    shown: Option<usize>,
 }
 
 impl App {
@@ -82,6 +85,25 @@ impl App {
         } else {
             self.game.suspend();
         }
+        #[cfg(target_os = "emscripten")]
+        {
+            let id = if self.game.gallery {
+                self.game.chosen
+            } else {
+                self.game.units[0].hero
+            };
+            if self.shown != Some(id) {
+                let hero = &showcase::HEROES[id];
+                let labels = abilities::KITS[id].map(|s| s.label).join("|");
+                let info =
+                    std::ffi::CString::new(format!("{} · {}|{}", hero.name, hero.title, labels))
+                        .unwrap();
+                unsafe {
+                    moonford_hero(id as i32, info.as_ptr());
+                }
+                self.shown = Some(id);
+            }
+        }
         self.renderer.draw(&self.game, self.keyboard, false);
     }
 }
@@ -104,6 +126,7 @@ fn assets() -> PathBuf {
 
 #[cfg(target_os = "macos")]
 fn export(path: std::ffi::OsString) {
+    use terrain::map;
     let _context = offscreen::Context::new();
     let renderer = Renderer::new(&assets());
     let mut game = Match::new(true);
@@ -117,6 +140,43 @@ fn export(path: std::ffi::OsString) {
     renderer.draw(&game, false, true);
     renderer.capture(&dir.join("terrain.png"));
     renderer.scenery_export(&game, &dir);
+    renderer.map_export(&game, &dir);
+    let mut review = Match::new(false);
+    for i in 0..=435 {
+        if [0, 130, 275, 435].contains(&i) {
+            renderer.draw(&review, true, false);
+            renderer.capture(&dir.join(format!("match-{i:03}.png")));
+            review.paused = true;
+            renderer.draw(&review, true, false);
+            renderer.capture(&dir.join(format!("map-{i:03}.png")));
+            review.paused = false;
+        }
+        review.step(
+            1. / 30.,
+            Input {
+                motion: terrain::along_lane(1, 0, review.units[0].pos, 135.) - review.units[0].pos,
+                attack: true,
+                ..Input::default()
+            },
+        );
+    }
+    for (i, &p) in [
+        map().roads[0][4],
+        map().camps[8],
+        map().camps[0],
+        map().camps[2],
+        map().well[1],
+    ]
+    .iter()
+    .enumerate()
+    {
+        review.camera = p;
+        renderer.draw(&review, true, false);
+        renderer.capture(&dir.join(format!("site-{i}.png")));
+    }
+    if std::env::var_os("FORD_MAP_ONLY").is_some() {
+        return;
+    }
     let quick = std::env::var_os("FORD_STILLS").is_some();
 
     renderer.inspect_clearance();
@@ -258,6 +318,8 @@ fn main() {
         renderer: Renderer::new(&assets()),
         keyboard: false,
         audio: sound::Engine::default(),
+        #[cfg(target_os = "emscripten")]
+        shown: None,
     };
     #[cfg(not(target_os = "emscripten"))]
     {
@@ -280,6 +342,7 @@ fn main() {
 #[cfg(target_os = "emscripten")]
 unsafe extern "C" {
     fn gizlet_web_ready();
+    fn moonford_hero(id: i32, info: *const std::ffi::c_char);
     fn gizlet_web_active() -> i32;
     fn emscripten_set_main_loop_arg(
         callback: extern "C" fn(*mut std::ffi::c_void),

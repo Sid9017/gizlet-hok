@@ -1,13 +1,14 @@
 """Editable spring scenery. Blender objects are batched only at GLB export."""
 
-from itertools import pairwise
 from math import cos, sin, tau
 from random import Random
 
 import bpy
 import models as tools
-from crossing import LAMPS, gate, lanterns, pave
 from mathutils import Vector as V
+
+from crossing import LAMPS, gate, lanterns, pave
+from lanes import outskirts
 from meadow import Floodplain, point, shore
 
 
@@ -63,20 +64,11 @@ def make(base, finish, soft):
     rng = Random(546)
     objects = {}
     anchors = []
-    profiles = []
-    for line in (base / "banks.txt").read_text().splitlines():
-        xy = list(map(float, line.split()))
-        profiles.append([V((x, -y, 0)) for x, y in zip(xy[::2], xy[1::2], strict=True)])
-
-    def inside(p):
-        return any(
-            sum(
-                (a.y > p.y) != (b.y > p.y) and p.x < a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y)
-                for a, b in zip(line, line[1:] + line[:1])
-            )
-            % 2
-            for line in profiles
-        )
+    bluffs = [
+        tuple(map(float, line.split()))
+        for line in (base / "banks.txt").read_text().splitlines()
+        if line and not line.startswith("#")
+    ]
 
     sites = [
         (k, float(x), float(z), float(size))
@@ -90,15 +82,6 @@ def make(base, finish, soft):
     def add(m, name, group="valley", anchor=None, weights=None, motion=None):
         if name in ("Riverbed", "Running water", "Meadow", "Lily rafts"):
             m.upward.update(range(len(m.points)))
-        if group == "valley" and name not in (
-            "Meadow",
-            "Lane flags",
-            "Riverbed",
-            "Ford pebble",
-            "Lily rafts",
-        ):
-            for v in m.points:
-                assert inside(v) or abs(v.x) > 284 or abs(v.y) > 212, (name, tuple(v))
         obj = finish(m, name)
         if group == "boughs":
             colors = obj.data.color_attributes["Pigment"]
@@ -133,8 +116,8 @@ def make(base, finish, soft):
     for river in [False, True]:
         m = tools.Surface()
         rows = []
-        for j in range(169):
-            t = (j - 84) * 8.0
+        for j in range(457):
+            t = (j - 228) * 8.0
             width = shore(t) + 1.0
             row = []
             for edge, c in [
@@ -164,7 +147,7 @@ def make(base, finish, soft):
             uv = obj.data.uv_layers.new(name="Flow")
             for loop in obj.data.loops:
                 k = loop.vertex_index
-                uv.data[loop.index].uv = (k // 10 / 168, 1 - k % 10 / 9)
+                uv.data[loop.index].uv = (k // 10 / 456, 1 - k % 10 / 9)
 
     def crag(x, y, w, h, back=False):
         m = tools.Surface()
@@ -194,66 +177,45 @@ def make(base, finish, soft):
                 )
             rows.append(row)
         m.connect(rows, caps=True)
-        if all(inside(v) or abs(v.x) > 284 or abs(v.y) > 212 for v in m.points):
-            # Keep a level plinth under the shrine posts and stone lamps.
-            if any(
-                ((x - a) / (w * 1.10 + 9)) ** 2 + ((y - b) / (w * 0.88 + 9)) ** 2 < 1
-                for a, b in (*LAMPS, (-36, 192), (36, 206))
-            ):
-                return
-            plain.reserve(x, y, w * 0.95)
-            # Uneven turf along the upper lip interrupts the stone courses.
-            moss = Random(int(51 * x + 157 * y))
-            for _ in range(int(w * 0.74)):
-                a = moss.uniform(0, tau)
-                rx = moss.uniform(0.28, 0.71) * w
-                q = V((x + rx * cos(a), y + rx * 0.79 * sin(a), h * 0.87))
-                for k in range(3):
-                    tip = q + V(
-                        (moss.uniform(-4.0, 3.0), moss.uniform(-2.0, 2.0), h * 0.11 + moss.uniform(2, 7))
-                    )
-                    p = len(m.points)
-                    m.add(q - V((1.1, 0, 0)), "4c7e50")
-                    m.add(q + V((1.1, 0, 0)), "83b252")
-                    m.add(tip, moss.choice(["c9de75", "aed45d", "8bb454"]))
-                    m.faces.append((p, p + 1, p + 2))
-            plain.shadow(x + 5, y - 5, w * 1.4, w * 1.1, 0.65)
-            add(m, "Mossy outcrop" if back else "Shore wall")
+        # Keep a level plinth under the shrine posts and stone lamps.
+        if any(
+            ((x - a) / (w * 1.10 + 9)) ** 2 + ((y - b) / (w * 0.88 + 9)) ** 2 < 1
+            for a, b in (*LAMPS, (-36, 192), (36, 206))
+        ):
+            return
+        plain.reserve(x, y, w * 0.95)
+        # Uneven turf along the upper lip interrupts the stone courses.
+        moss = Random(int(51 * x + 157 * y))
+        for _ in range(int(w * 0.74)):
+            a = moss.uniform(0, tau)
+            rx = moss.uniform(0.28, 0.71) * w
+            q = V((x + rx * cos(a), y + rx * 0.79 * sin(a), h * 0.87))
+            for k in range(3):
+                tip = q + V(
+                    (moss.uniform(-4.0, 3.0), moss.uniform(-2.0, 2.0), h * 0.11 + moss.uniform(2, 7))
+                )
+                p = len(m.points)
+                m.add(q - V((1.1, 0, 0)), "4c7e50")
+                m.add(q + V((1.1, 0, 0)), "83b252")
+                m.add(tip, moss.choice(["c9de75", "aed45d", "8bb454"]))
+                m.faces.append((p, p + 1, p + 2))
+        plain.shadow(x + 5, y - 5, w * 1.4, w * 1.1, 0.65)
+        add(m, "Mossy outcrop" if back else "Shore wall")
 
-    for line in profiles:
-        mid = sum(line, V((0, 0, 0))) / len(line)
-        for a, b in pairwise(line[:6]):
-            axis = (b - a).normalized()
-            normal = V((-axis.y, axis.x, 0.0))
-            if normal.dot(mid - a) < 0:
-                normal = -normal
-            count = max(1, round((b - a).length / 38))
-            for j in range(count):
-                center = a.lerp(b, (j + 0.5) / count)
-                if abs(center.x) > 360 or abs(center.y) > 355:
-                    continue
-                w = rng.uniform(14, 27)
-                q = center + normal * (w * 1.165) + axis * rng.uniform(-9, 9)
-                if rng.random() > 0.24:
-                    crag(q.x, q.y, w, rng.uniform(13, 35))
-                if j % 3 == 0:
-                    q = center + normal * 68
-                    crag(q.x, q.y, 43, rng.uniform(31, 59), True)
+    for x, z, radius in bluffs:
+        crag(x, -z, 0.78 * radius, rng.uniform(32, 57), True)
+        for k in range(8):
+            a = k * tau / 8
+            crag(
+                x + cos(a) * radius * 0.63,
+                -z + sin(a) * radius * 0.63,
+                rng.uniform(0.25, 0.39) * radius,
+                rng.uniform(14, 32),
+            )
+    outskirts(add, plain)
     plain.banks(add)
     pave(add, plain)
     lanterns(add)
-    for x, y, angle in [(-269, -17, -0.65), (264, 41, -0.72), (-64, -234, 0.66)]:
-        m = tools.Surface()
-        u = V((cos(angle), sin(angle), 0.0))
-
-        def beam(d, h, x=x, y=y, u=u):
-            return V((x, y, h)) + u * d
-
-        for d in [-36, 0, 36]:
-            m.sweep([beam(d, h) for h in (-3, 19, 24)], [3, 3, 3.2], ["91342b", "ed5733", "432f37"], 6)
-        for h in (7, 17):
-            m.sweep([beam(d, h) for d in (-39, 39)], [2.3, 2.3], "e54e2a", 5)
-        add(m, "Vermilion rail")
     gate(add)
     # Independently rooted trees. Each branch and bloom is part of its tree
     # and follows the trunk's hinge with a height-dependent bend.
@@ -305,7 +267,7 @@ def make(base, finish, soft):
             # The dark undersides meet the branch. The lighter tips break up
             # the silhouette in front of both pale water and dark foliage.
             petals = Random(1907 + int(x * 17 + z * 31) + j * 7)
-            for b in range(32):
+            for b in range(32 if max(abs(x), abs(y)) < 425 else 10):
                 row = petals.choice([1, 2, 2, 3, 3])
                 k = (b * 7 + j * 13) % 11
                 u = petals.random()
@@ -373,7 +335,7 @@ def make(base, finish, soft):
         count = 0
         for obj in group:
             n = len(obj.data.vertices)
-            if not batches or name == "rushes" or count + n > 49000:
+            if not batches or name in ("rushes", "boughs") or count + n > 49000:
                 batches.append([])
                 count = 0
             batches[-1].append(obj)

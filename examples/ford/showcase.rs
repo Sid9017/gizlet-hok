@@ -1,5 +1,4 @@
-//! Journal order is independent of the match size. The original four slots
-//! must stay in combat order because the 2v2 simulation indexes those actors.
+//! Asset order is stable across the journal, hero selection and both teams.
 pub struct Hero {
     pub asset: &'static str,
     pub name: &'static str,

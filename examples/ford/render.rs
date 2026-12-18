@@ -2,6 +2,7 @@ use crate::geometry::*;
 use crate::matchplay::*;
 use crate::nature::{Foliage, water};
 use crate::showcase::HEROES;
+use crate::terrain::map;
 use crate::{hud, spells};
 use r::{Camera3D, Color, Model, Texture2D, Vector2, Vector3};
 use raylib_sys as r;
@@ -86,14 +87,16 @@ impl Lens {
 }
 
 fn hero_scale(id: usize) -> f32 {
-    [34., 32., 32., 31.][id]
+    (38.8 / HEROES[id].radius).min(33.)
 }
 
 pub struct Renderer {
     heroes: [Actor; HEROES.len()],
     assets: std::path::PathBuf,
     card: Cell<Option<(usize, Texture2D)>>,
-    field: [Actor; 4],
+    field: [Actor; COUNT],
+    shrines: [Model; 2],
+    wildlife: [Model; 3],
     guard: Model,
     castle: Model,
     land: Model,
@@ -101,7 +104,7 @@ pub struct Renderer {
     scene: r::RenderTexture2D,
     edges: r::Shader,
     frost: Frost,
-    pub powers: Texture2D,
+    pub powers: [Texture2D; 4],
     magic: crate::particles::Magic,
     pub text: r::Font,
     pub numerals: r::Font,
@@ -293,7 +296,15 @@ impl Renderer {
             castle: load_model(&root.join("tower.glb")),
             land,
             portraits: unsafe { r::LoadRenderTexture(512, 512) },
-            powers: load_texture(&root.join("abilities.png")),
+            powers: [
+                "abilities.png",
+                "abilities-a.png",
+                "abilities-b.png",
+                "abilities-c.png",
+            ]
+            .map(|s| load_texture(&root.join(s))),
+            shrines: ["lotus.glb", "spring.glb"].map(|s| load_model(&root.join(s))),
+            wildlife: ["rabbit.glb", "stag.glb", "terrapin.glb"].map(|s| load_model(&root.join(s))),
             magic: crate::particles::Magic::load(
                 &root.join("magic"),
                 shader("void main(){ OUTPUT=fragColor; }"),
@@ -308,7 +319,7 @@ impl Renderer {
             numerals: font(
                 "inter.ttf",
                 34,
-                "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZv .:/+-",
+                "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZv! .:/+-",
             ),
             text: font("zh.ttf", 40, include_str!("assets/letters.txt")),
         };
@@ -404,12 +415,78 @@ impl Renderer {
             );
             draw_model(self.land, P::default(), 0., 0., 1., WHITE);
             draw_model(self.stream, P::default(), 0., 0., 1., WHITE);
-            self.foliage.draw(&g.habitat, center, g.time);
+            self.foliage
+                .draw(&g.habitat, center, g.time, cam.fovy > 800.);
             r::EndMode3D();
         }
     }
 
+    fn overhead(&self, g: &Match, x: f32, span: f32) {
+        let cam = Camera3D {
+            position: Vector3 { x, y: 720., z: 0. },
+            target: Vector3 { x, y: 0., z: 0. },
+            up: Vector3 {
+                x: 0.,
+                y: 0.,
+                z: -1.,
+            },
+            fovy: span,
+            projection: r::CameraProjection::CAMERA_ORTHOGRAPHIC as i32,
+        };
+        self.landscape(g, cam, P::default());
+        unsafe {
+            r::BeginMode3D(cam);
+        }
+        for t in 0..2 {
+            let color = if t == 0 {
+                rgb(156, 238, 255)
+            } else {
+                rgb(255, 143, 124)
+            };
+            draw_model(self.shrines[0], map().core[t], 0., 0., 46., color);
+            draw_model(self.shrines[1], map().well[t], 0., 0., 85., color);
+        }
+        for (i, &pos) in map().towers.iter().enumerate() {
+            if g.tower[i] > 0. {
+                draw_model(self.castle, pos, 0., 0., 23., WHITE);
+            }
+        }
+        for c in &g.camps {
+            if c.hp > 0. {
+                draw_model(
+                    self.wildlife[c.kind],
+                    c.pos,
+                    2.,
+                    0.,
+                    [25., 32., 46.][c.kind],
+                    WHITE,
+                );
+            }
+        }
+        unsafe {
+            r::EndMode3D();
+        }
+    }
+    #[cfg(target_os = "macos")]
+    pub fn map_export(&self, g: &Match, dir: &Path) {
+        unsafe {
+            let dst = r::LoadRenderTexture(1920, 1920);
+            r::BeginTextureMode(dst);
+            r::ClearBackground(INK);
+            self.overhead(g, 0., 2050.);
+            r::EndTextureMode();
+            let mut image = r::LoadImageFromTexture(dst.texture);
+            r::ImageFlipVertical(&mut image);
+            assert!(r::ExportImage(
+                image,
+                filename(&dir.join("moonford-map.png")).as_ptr()
+            ));
+            r::UnloadImage(image);
+            r::UnloadRenderTexture(dst);
+        }
+    }
     pub fn draw(&self, g: &Match, keyboard: bool, bare: bool) {
+        let g = g.trial.as_deref().unwrap_or(g);
         let impulse = 0.105 - g.shake;
         let shake = P((impulse * 104. + 1.8).sin(), (impulse * 91.).cos() * 0.64) * (g.shake * 32.);
         let lens = Lens {
@@ -420,16 +497,88 @@ impl Renderer {
             r::BeginTextureMode(self.scene);
             r::ClearBackground(INK);
         }
-        self.landscape(g, cam, lens.center);
+        if g.paused && !bare {
+            self.overhead(g, 475., 2280.);
+        } else {
+            self.landscape(g, cam, lens.center);
+        }
         if !bare && g.gallery {
             self.gallery(g);
-        } else if !bare {
+        } else if !bare && !g.paused {
             unsafe {
                 r::BeginMode3D(cam);
             }
+            let visible =
+                |p: P| (p.0 - lens.center.0).abs() < 410. && (p.1 - lens.center.1).abs() < 493.;
+            for i in 0..2 {
+                let tint = if i == 0 {
+                    rgb(152, 238, 255)
+                } else {
+                    rgb(255, 158, 132)
+                };
+                if visible(map().well[i]) {
+                    draw_model(self.shrines[1], map().well[i], 0., 0., 91., tint);
+                }
+                if g.core[i] > 0. && visible(map().core[i]) {
+                    let hidden = g.units.iter().any(|u| {
+                        let d = u.pos - map().core[i];
+                        u.hp > 0. && d.0.abs() < 50. && (-116. ..28.).contains(&d.1)
+                    });
+                    if hidden {
+                        unsafe {
+                            r::rlDisableDepthMask();
+                        }
+                    }
+                    draw_model(
+                        self.shrines[0],
+                        map().core[i],
+                        0.,
+                        g.time * 13.,
+                        49.,
+                        if hidden { fade(tint, 0.42) } else { tint },
+                    );
+                    if hidden {
+                        unsafe {
+                            r::rlEnableDepthMask();
+                        }
+                    }
+                }
+            }
+            for c in &g.camps {
+                if c.hp <= 0. || !visible(c.pos) {
+                    continue;
+                }
+                let angle = 90. - c.face.1.atan2(c.face.0).to_degrees();
+                let tint = if c.warning > 0. {
+                    rgb(255, 159, 100)
+                } else {
+                    WHITE
+                };
+                let bounce = (g.time * 4. + c.pos.0).sin().max(0.);
+                if c.kind == 0 {
+                    for offset in [-1., 1.] {
+                        draw_model(
+                            self.wildlife[0],
+                            c.pos + normal(c.face) * offset * 16. + c.face * (-15.),
+                            1. + 3. * bounce,
+                            angle,
+                            10.,
+                            tint,
+                        );
+                    }
+                }
+                draw_model(
+                    self.wildlife[c.kind],
+                    c.pos,
+                    1. + bounce * [5., 1., 2.][c.kind],
+                    angle,
+                    [17., 25., 37.][c.kind],
+                    tint,
+                );
+            }
             // When a unit is on the far side, let the unit draw through
             // the translucent tower without changing its solid footprint.
-            let obscures = SITES.map(|site| {
+            let obscures = map().towers.map(|site| {
                 let behind = |p: P| {
                     let d = p - site;
                     d.0.abs() < 36. && (-98. ..0.).contains(&d.1)
@@ -437,8 +586,8 @@ impl Renderer {
                 g.units.iter().any(|u| u.hp > 0. && behind(u.pos))
                     || g.army.iter().any(|m| behind(m.pos))
             });
-            for (i, site) in SITES.iter().enumerate() {
-                if g.tower[i] <= 0. {
+            for (i, site) in map().towers.iter().enumerate() {
+                if g.tower[i] <= 0. || !visible(*site) {
                     continue;
                 }
                 if obscures[i] {
@@ -454,11 +603,20 @@ impl Renderer {
                 }
             }
             for mob in &g.army {
+                if !visible(mob.pos) {
+                    continue;
+                }
                 draw_model(
                     self.guard,
                     mob.pos,
                     if water(mob.pos) { -2. } else { 0. },
-                    if mob.team == 0 { 126. } else { -54. },
+                    if mob.velocity.len() > 0.01 {
+                        90. - mob.velocity.1.atan2(mob.velocity.0).to_degrees()
+                    } else if mob.team == 0 {
+                        126.
+                    } else {
+                        -54.
+                    },
                     14.,
                     if mob.team == 0 {
                         rgb(105, 207, 255)
@@ -468,7 +626,7 @@ impl Renderer {
                 );
             }
             for (id, u) in g.units.iter().enumerate() {
-                if u.hp <= 0. {
+                if u.hp <= 0. || !visible(u.pos) {
                     continue;
                 }
                 let angle = 90. - u.face.1.atan2(u.face.0).to_degrees();
@@ -489,11 +647,11 @@ impl Renderer {
                 } else {
                     0.
                 };
-                self.field[id].draw_at(
+                self.field[u.hero].draw_at(
                     u.pos,
                     lift - if water(u.pos) { 3.5 } else { 0. },
                     angle,
-                    hero_scale(id),
+                    hero_scale(u.hero),
                     pose,
                     tint,
                 );
@@ -503,7 +661,7 @@ impl Renderer {
                 r::EndMode3D();
             }
         }
-        if !bare {
+        if !bare && !g.paused {
             self.petals(g.time + g.inspect_time);
         }
         unsafe {
@@ -812,7 +970,12 @@ impl Drop for Renderer {
             if let Some((_, card)) = self.card.take() {
                 r::UnloadTexture(card);
             }
-            r::UnloadTexture(self.powers);
+            for tex in self.powers {
+                r::UnloadTexture(tex);
+            }
+            for model in self.shrines.into_iter().chain(self.wildlife) {
+                release_model(model);
+            }
             r::UnloadFont(self.text);
             r::UnloadFont(self.numerals);
             r::UnloadRenderTexture(self.stage);

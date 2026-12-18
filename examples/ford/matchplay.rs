@@ -1,16 +1,20 @@
-use crate::terrain::{HERO, SOLDIER, motion};
+use crate::abilities::{Art, KITS, Shape, Skill};
+use crate::terrain::{self, CAMPS, HERO, TOWERS, map, motion};
 pub use riftwatch::battle::Point as P;
 use std::f32::consts::TAU;
+#[path = "combat.rs"]
+mod combat;
+#[path = "strategy.rs"]
+mod strategy;
 
 pub const DIRECTION: P = P(0.773, -0.634);
 pub const HELIX_TRAVEL: f32 = 0.08;
-pub const TIME: f32 = 90.;
-pub const BASE_HP: f32 = 300.;
-pub const RADIUS: f32 = 67.;
+pub const TIME: f32 = riftwatch::battle::MATCH_SECONDS;
+pub const BASE_HP: f32 = riftwatch::battle::GATES;
+pub const CORE_HP: f32 = riftwatch::battle::CORES;
 pub const PLAYER_HP: f32 = 240.;
-const START: [P; 4] = [P(-69., 24.), P(93., -81.), P(-132., 129.), P(156., -114.)];
-pub const COOLDOWNS: [f32; 4] = [2.3, 4.0, 3.6, 8.0];
-pub const SITES: [P; 2] = [P(-211., 166.), P(211., -166.)];
+pub const COUNT: usize = crate::showcase::HEROES.len();
+const ROSTER: [usize; COUNT] = [0, 1, 2, 3, 4, 6, 5, 7, 8, 9];
 
 pub fn side(id: usize) -> usize {
     id % 2
@@ -46,8 +50,18 @@ pub struct Input {
     pub change: i32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    Hero(usize),
+    Camp(usize),
+    Soldier(u32),
+    Tower(usize),
+    Core(usize),
+}
+
+#[derive(Default, Clone, Copy)]
 pub struct Unit {
+    pub hero: usize,
     pub pos: P,
     pub face: P,
     pub hp: f32,
@@ -58,27 +72,97 @@ pub struct Unit {
     pub flash: f32,
     pub recoil: P,
     pub basic: f32,
-    pub skill: f32,
+    pub cooldown: [f32; 4],
     pub slow: f32,
+    pub root: f32,
+    pub shield: f32,
+    shield_time: f32,
+    absorbed: f32,
+    pub shell: f32,
+    pub guard: f32,
+    pub link: Option<usize>,
+    pub protected: Option<usize>,
+    pub anchor: Option<P>,
+    pub seeds: [Option<P>; 2],
+    anchor_time: f32,
+    haste: f32,
+    immunity: f32,
+    sprint: f32,
+    pub mark: Option<Target>,
+    marks: u8,
+    mark_time: f32,
+    split: u8,
+    taunt: Option<usize>,
+    taunt_time: f32,
+    combat: f32,
+    recall: bool,
+    via: P,
+    think: f32,
+    next_skill: usize,
+    recovery: f32,
 }
 impl Unit {
-    fn new(id: usize) -> Self {
+    fn new(id: usize, hero: usize) -> Self {
+        let team = side(id);
+        let f = forward(team);
+        // Five clear silhouettes around the lotus, mirrored at the far spring.
+        let offset = [
+            P(57., -57.),
+            P(-32., -75.),
+            P(79., 29.),
+            P(-79., -5.),
+            P(0., 64.),
+        ][id / 2];
         Self {
-            pos: START[id],
-            face: forward(side(id)),
+            hero,
+            pos: map().well[team] + offset * if team == 0 { 1. } else { -1. },
+            face: f,
             hp: PLAYER_HP,
-            respawn: 0.,
-            stride: 0.,
-            walking: false,
-            attack: 0.,
-            flash: 0.,
-            recoil: P::default(),
-            basic: 0.6,
-            skill: [0., 3.65, 4.5, 6.3][id],
-            slow: 0.,
+            basic: 0.4,
+            recovery: 0.28 + id as f32 * 0.1,
+            ..Self::default()
         }
     }
+    pub fn kit(&self) -> &'static [Skill; 4] {
+        &KITS[self.hero]
+    }
+    pub fn lane(&self) -> usize {
+        match self.hero {
+            1 | 4 => 0,
+            2 | 5 | 6 | 7 => 2,
+            _ => 1,
+        }
+    }
+    fn range(&self) -> f32 {
+        match self.hero {
+            1 | 4 | 8 | 9 => 103.,
+            5 | 6 => 189.,
+            _ => 166.,
+        }
+    }
+    pub fn ready(&self, slot: usize) -> bool {
+        self.cooldown[slot] <= 0.
+            && self.shell <= 0.
+            && match self.kit()[slot].shape {
+                Shape::Swap if self.root > 0. => false,
+                Shape::Return | Shape::Swap => self
+                    .anchor
+                    .is_some_and(|p| (p - self.pos).len() <= self.kit()[slot].reach),
+                Shape::Dash => self.root <= 0.,
+                _ => true,
+            }
+    }
     fn walk(&mut self, motion: P, speed: f32, dt: f32) {
+        let motion = if self.root > 0. || self.shell > 0. {
+            P::default()
+        } else {
+            motion
+        };
+        let speed = if self.sprint > 0. && self.combat <= 0. {
+            speed * 1.44
+        } else {
+            speed
+        };
         let speed = if self.slow > 0. { speed * 0.32 } else { speed };
         self.walking = motion.len() > 0.1;
         if self.walking {
@@ -110,72 +194,30 @@ pub enum Spell {
     Blast,
     Ward,
     Bolt(Source),
-}
-impl Spell {
-    pub const KIT: [Spell; 4] = [Self::Return, Self::Orbit, Self::Blink, Self::Helix];
-    pub const fn radius(self)->f32 {
-        match self{
-            Self::Return=>36., Self::Orbit=>RADIUS,Self::Blink=>26.,Self::Helix=>41.,
-            Self::Fire=>29.,Self::Blast=>78.,Self::Ward=>68.,Self::Bolt(_)=>24.
-        }
-    }
-    pub fn reach(self) -> f32 {
-        match self {
-            Self::Return => 232.,
-            Self::Blink => 109.,
-            Self::Orbit => 225.,
-            Self::Helix => 347.,
-            Self::Fire => 265.,
-            Self::Blast => 220.,
-            Self::Ward => 150.,
-            Self::Bolt(_) => 166.,
-        }
-    }
-    pub fn lifetime(self) -> f32 {
-        match self {
-            Self::Return => 1.12,
-            Self::Orbit => 2.18,
-            Self::Blink => 0.49,
-            Self::Helix => 1.73,
-            Self::Fire => 1.62,
-            Self::Blast => 1.58,
-            Self::Ward => 1.48,
-            Self::Bolt(_) => 0.31,
-        }
-    }
-    pub fn windup(self) -> f32 {
-        match self {
-            Self::Return => 0.10,
-            Self::Orbit => 0.18,
-            Self::Blink => 0.,
-            Self::Helix => 0.58,
-            Self::Fire => 0.64,
-            Self::Blast => 0.78,
-            Self::Ward => 0.44,
-            Self::Bolt(_) => 0.,
-        }
-    }
+    Art(Art),
 }
 
 #[derive(Clone, Copy)]
 pub struct Aim {
     pub slot: usize,
+    pub spell: Spell,
     pub dir: P,
     pub distance: f32,
-    pub target: Option<usize>,
+    pub target: Option<Target>,
     pub manual: bool,
 }
 impl Aim {
     pub fn point(&self, from: P) -> P {
         let delta = self.dir * self.distance;
-        if self.slot == 2 {
+        if self.spell.spec().shape == Shape::Dash
+            || matches!(self.spell, Spell::Art(Art::Decoy | Art::Bridge))
+        {
             motion(from, delta, HERO, false)
         } else {
             from + delta
         }
     }
 }
-
 #[derive(Clone, Copy)]
 pub struct Fx {
     pub spell: Spell,
@@ -184,10 +226,23 @@ pub struct Fx {
     pub team: usize,
     pub age: f32,
     pulses: u8,
+    owner: Option<usize>,
+    target: Option<Target>,
+    power: f32,
 }
 impl Fx {
     pub fn new(spell: Spell, from: P, to: P, team: usize) -> Self {
-        Self { spell, from, to, team, age: 0., pulses: 0 }
+        Self {
+            spell,
+            from,
+            to,
+            team,
+            age: 0.,
+            pulses: 0,
+            owner: None,
+            target: None,
+            power: spell.spec().power,
+        }
     }
 
     pub fn phase(self) -> f32 {
@@ -206,21 +261,35 @@ impl Fx {
         }
     }
 
-    // Pulse geometry is shared with the renderer, in ground coordinates.
-    fn damage(self,p:P)->f32{
-        let distance=match self.spell{
-            Spell::Return=>(p-self.head(self.phase())).len(),
-            Spell::Blink|Spell::Helix|Spell::Fire=>along(self.from,self.to,p),
-            _=>(p-self.to).len(),
+    fn damage(self, p: P) -> f32 {
+        let d = self.to - self.from;
+        let distance = match self.spell {
+            Spell::Return => (p - self.head(self.phase())).len(),
+            Spell::Blink | Spell::Art(Art::Rush) => along(self.from, self.to, p),
+            Spell::Art(Art::Flock) => [-0.32_f32, 0., 0.32]
+                .into_iter()
+                .map(|a| along(self.from, self.from + d * a.cos() + normal(d) * a.sin(), p))
+                .fold(f32::MAX, f32::min),
+            Spell::Art(Art::Tail | Art::Ink) => {
+                let relative = p - self.from;
+                if relative.len() <= d.len() && relative.unit().dot(d.unit()) >= 0.44 {
+                    0.
+                } else {
+                    f32::MAX
+                }
+            }
+            _ if matches!(self.spell.spec().shape, Shape::Line | Shape::Return) => {
+                along(self.from, self.to, p)
+            }
+            _ => (p - self.to).len(),
         };
-        if distance>=self.spell.radius(){return 0.;}
-        match self.spell {
-            Spell::Return|Spell::Ward=>18.,Spell::Orbit=>10.,
-            Spell::Blink|Spell::Fire=>22.,Spell::Helix=>23.,
-            Spell::Blast=>30.,Spell::Bolt(_)=>13.,
+        if distance < self.spell.radius() {
+            self.power
+        } else {
+            0.
         }
     }
-    pub fn pulses(self)->&'static [f32] {
+    pub fn pulses(self) -> &'static [f32] {
         match self.spell {
             Spell::Return => &[0.09, 0.20, 0.30, 0.42, 0.55, 0.66, 0.76, 0.87],
             Spell::Orbit => &[0., 0.53, 1.06, 1.59],
@@ -228,10 +297,14 @@ impl Fx {
             Spell::Blink => &[0.08],
             Spell::Fire => &[0.1, 0.57],
             Spell::Bolt(_) => &[0.19],
+            Spell::Art(Art::Taunt) => &[0., 0.45, 0.9],
+            Spell::Art(Art::Swarm) => &[0., 0.47, 0.94, 1.41, 1.88],
+            Spell::Art(Art::Execute) => &[0., 0.18, 0.4],
+            Spell::Art(Art::Twins) => &[0., 0.36],
             _ => &[0.],
         }
     }
-    fn due(&self)->bool{
+    fn due(&self) -> bool {
         self.pulses()
             .get(self.pulses as usize)
             .is_some_and(|&time| self.phase() >= time)
@@ -239,6 +312,10 @@ impl Fx {
 }
 
 pub struct Footman {
+    pub lane: usize,
+    serial: u32,
+    waypoint: usize,
+    pub shield: f32,
     pub velocity: P,
     pub pos: P,
     pub team: usize,
@@ -254,7 +331,11 @@ pub enum Cue {
     Tap,
     Crack,
     Drum,
-    Mend, Roll, Water, Thorn, Cast,
+    Mend,
+    Roll,
+    Water,
+    Thorn,
+    Cast,
 }
 impl Cue {
     pub const ALL: [Self; 12] = [
@@ -265,7 +346,11 @@ impl Cue {
         Self::Tap,
         Self::Crack,
         Self::Drum,
-        Self::Mend, Self::Roll, Self::Water, Self::Thorn, Self::Cast,
+        Self::Mend,
+        Self::Roll,
+        Self::Water,
+        Self::Thorn,
+        Self::Cast,
     ];
     pub fn bit(self) -> u16 {
         1 << (self as u8)
@@ -282,16 +367,47 @@ pub struct Hit {
     pub left: f32,
     pub healed: bool,
 }
+
+#[derive(Clone, Copy)]
+pub struct Camp {
+    pub pos: P,
+    pub hp: f32,
+    pub max: f32,
+    pub respawn: f32,
+    pub kind: usize,
+    pub face: P,
+    target: Option<usize>,
+    next: f32,
+    pub warning: f32,
+}
+impl Camp {
+    fn new(i: usize) -> Self {
+        let kind = if i == 8 { 2 } else { i % 4 / 2 };
+        let hp = [80., 135., 320.][kind];
+        Self {
+            pos: map().camps[i],
+            hp,
+            max: hp,
+            kind,
+            face: P(-0.28, 0.96),
+            respawn: 0.,
+            target: None,
+            next: 0.8,
+            warning: 0.,
+        }
+    }
+}
 pub struct Match {
     pub habitat: crate::nature::Habitat,
-    pub units: [Unit; 4],
+    pub units: [Unit; COUNT],
     pub army: Vec<Footman>,
     pub spells: Vec<Fx>,
     pub hits: Vec<Hit>,
-    pub tower: [f32; 2],
-    pub score: [u8; 2],
+    pub tower: [f32; TOWERS],
+    pub core: [f32; 2],
+    pub score: [u16; 2],
+    pub camps: [Camp; CAMPS],
     pub time: f32,
-    pub cooldown: [f32; 4],
     pub aim: Option<Aim>,
     pub auto: bool,
     pub paused: bool,
@@ -303,64 +419,88 @@ pub struct Match {
     pub cues: u16,
     pub gallery: bool,
     pub illustration: bool,
-    pub preview:Option<usize>,
+    pub preview: Option<usize>,
     pub chosen: usize,
     pub yaw: f32,
     pub inspect_time: f32,
     pub pose: f32,
+    pub trial: Option<Box<Match>>,
     wave: f32,
-    tower_cd: [f32; 2],
+    serial: u32,
+    tower_cd: [f32; TOWERS],
+    escort: [bool; 2],
     demo_step: usize,
 }
 
 impl Match {
     pub fn new(auto: bool) -> Self {
+        Self::start(0, auto)
+    }
+
+    fn start(hero: usize, auto: bool) -> Self {
+        // Even slots are allies. Swap the two candidates for the same job first,
+        // then move the player's pick into slot zero without changing either team.
+        let mut roster = ROSTER;
+        let pick = roster.iter().position(|&v| v == hero).unwrap();
+        let index = if side(pick) == 1 {
+            let partner = (0..COUNT)
+                .step_by(2)
+                .find(|&i| {
+                    crate::showcase::HEROES[roster[i]].role == crate::showcase::HEROES[hero].role
+                })
+                .unwrap();
+            roster.swap(pick, partner);
+            partner
+        } else {
+            pick
+        };
+        roster.swap(0, index);
+        let mut units = std::array::from_fn(|i| Unit::new(i, roster[i]));
+        if auto {
+            for (i, p) in [P(-69., 24.), P(93., -81.), P(-132., 129.), P(156., -114.)]
+                .into_iter()
+                .enumerate()
+            {
+                units[i].pos = p;
+                units[i].recovery = 1.25 + i as f32;
+            }
+        }
         let mut battle = Self {
             habitat: crate::nature::Habitat::new(),
-            units: std::array::from_fn(Unit::new),
+            units,
             army: vec![],
             spells: vec![],
             hits: vec![],
-            tower: [BASE_HP; 2],
+            tower: [BASE_HP; TOWERS],
+            core: [CORE_HP; 2],
             score: [0; 2],
+            camps: std::array::from_fn(Camp::new),
             time: 0.,
-            cooldown: [0.; 4],
             aim: None,
             auto,
             paused: false,
             over: None,
             quit: false,
-            camera: P(-15., 6.),
+            camera: if auto { P::default() } else { P(-753., 725.) },
             shake: 0.,
             hit_stop: 0.,
             cues: 0,
             gallery: false,
             illustration: false,
-            preview:None,
-            chosen: 0,
+            preview: None,
+            chosen: hero,
             yaw: 0.,
             inspect_time: 0.,
             pose: 0.,
-            wave: 7.,
-            tower_cd: [1.; 2],
+            trial: None,
+            wave: 12.,
+            serial: 0,
+            tower_cd: [0.; TOWERS],
+            escort: [false; 2],
             demo_step: 0,
         };
-        battle.spawn(55.);
+        battle.spawn();
         battle
-    }
-    fn spawn(&mut self, d: f32) {
-        for team in 0..2 {
-            let axis = forward(team);
-            for j in -1..=1 {
-                self.army.push(Footman {
-                    velocity: P::default(),
-                    pos: axis * (-d - 12. * (j as f32).abs()) + normal(axis) * (j as f32 * 20.),
-                    hp: 52.,
-                    team,
-                    next: 0.2,
-                });
-            }
-        }
     }
     pub fn suspend(&mut self) {
         self.aim = None;
@@ -376,15 +516,39 @@ impl Match {
         }
         if input.inspect && !self.paused {
             self.gallery = !self.gallery;
+            self.trial = None;
+            if self.gallery && !self.auto {
+                self.chosen = self.units[0].hero;
+            }
             self.aim = None;
             return;
         }
         if self.gallery {
+            if let Some(game) = &mut self.trial {
+                game.time += dt;
+                game.cues = 0;
+                game.advance_units(dt);
+                game.effects(dt);
+                self.cues = game.cues;
+                if game.time > 2.8 || input.cancel || input.start {
+                    self.trial = None;
+                }
+                return;
+            }
+            if let Some(slot) = input.press.iter().position(|&v| v) {
+                self.preview_skill(slot);
+                return;
+            }
+            if input.start && (self.auto || self.over.is_some()) {
+                *self = Self::start(self.chosen, false);
+                return;
+            }
             self.inspect_time += dt;
             self.pose = (self.pose - 1.75 * dt).max(0.);
             if input.change != 0 {
                 self.chosen = (self.chosen as i32 + input.change)
-                    .rem_euclid(crate::showcase::HEROES.len() as i32) as usize;
+                    .rem_euclid(crate::showcase::HEROES.len() as i32)
+                    as usize;
                 self.yaw = 0.;
                 self.pose = 0.;
                 self.inspect_time = 0.;
@@ -408,11 +572,20 @@ impl Match {
             return;
         }
         if self.auto && self.time >= 15. && !self.paused {
+            let chosen = self.chosen;
             *self = Self::new(true);
+            self.chosen = chosen;
             return;
         }
         if input.start && (self.over.is_some() || (self.auto && !self.paused)) {
-            *self = Self::new(false);
+            *self = Self::start(
+                if self.auto {
+                    self.chosen
+                } else {
+                    self.units[0].hero
+                },
+                false,
+            );
             return;
         }
         if self.over.is_some() {
@@ -440,7 +613,14 @@ impl Match {
                 || input.look.len() > 0.1
                 || input.cancel)
         {
-            *self = Self::new(false);
+            *self = Self::start(
+                if self.auto {
+                    self.chosen
+                } else {
+                    self.units[0].hero
+                },
+                false,
+            );
         }
         // Consume only time beyond the impact hold. Keep reading input
         // throughout it, so a short button tap cannot disappear.
@@ -448,213 +628,133 @@ impl Match {
         let hold = self.hit_stop.min(dt);
         self.hit_stop -= hold;
         let dt = dt - hold;
+
+        self.simulate(input, dt);
+        self.habitat.update(dt, self.time, &self.units, &self.army);
+        let focus = self.units[0].pos + self.aim.map_or(P::default(), |aim| aim.dir * 42.);
+        let bound = map().bounds;
+        let follow = P(
+            focus.0.clamp(-bound.0 + 220., bound.0 - 220.),
+            focus.1.clamp(-bound.1 + 206., bound.1 - 206.),
+        );
+        self.camera = mix(self.camera, follow, dt * 6.);
+    }
+    fn simulate(&mut self, input: Input, dt: f32) {
         self.wave -= dt;
         if self.wave <= 0. {
-            self.spawn(204.);
-            self.wave += 8.;
-        }
-        for left in &mut self.cooldown {
-            *left = (*left - dt).max(0.);
+            self.spawn();
+            self.wave += 12.;
         }
         self.shake = (self.shake - dt).max(0.);
         self.advance_units(dt);
-        if self.units[0].hp > 0. {
-            if self.auto {
+        for id in 0..COUNT {
+            if self.units[id].hp <= 0. || self.units[id].shell > 0. {
+                if id == 0 {
+                    self.aim = None;
+                }
+                continue;
+            }
+            if let Some(foe) = self.units[id].taunt {
+                if id == 0 {
+                    self.aim = None;
+                }
+                self.units[id].walking = false;
+                if self.units[foe].hp > 0. {
+                    self.units[id].face = (self.units[foe].pos - self.units[id].pos).unit();
+                    self.basic(id, Some(Target::Hero(foe)));
+                } else {
+                    self.units[id].taunt = None;
+                }
+            } else if id > 0 {
+                self.bot(id, dt);
+            } else if self.auto {
                 self.choreography(dt);
             } else {
                 self.control(input, dt);
             }
-        } else {
-            self.aim = None;
-        }
-        for id in 1..4 {
-            self.bot(id, dt);
         }
         self.update_army(dt);
+        self.update_camps(dt);
         self.effects(dt);
         self.army.retain(|m| m.hp > 0.);
-        self.habitat.update(dt, self.time, &self.units, &self.army);
-        let player = self.units[0];
-        let focus = player.pos * 0.48 + self.aim.map_or(P::default(), |aim| aim.dir * 28.);
-        // Keep the whole 640x480 orthographic footprint on the landscape
-        // (810 wide, 375.84 north of the origin), even with impact shake.
-        let follow = P(focus.0.clamp(-82., 82.), focus.1.clamp(-52., 70.));
-        self.camera = mix(self.camera, follow, dt * 5.);
-        if self.time >= TIME || self.tower.contains(&0.) {
-            let value = |i: usize| self.tower[i] + self.score[i] as f32 * 30.;
-            self.over = Some(if self.tower[1] <= 0. {
-                1
-            } else if self.tower[0] <= 0. {
-                -1
-            } else {
-                value(0).total_cmp(&value(1)) as i8
-            });
+        if self.time >= TIME || self.core.contains(&0.) {
+            let towers = |team| self.tower.iter().skip(team).step_by(2).sum::<f32>();
+            self.over = Some(
+                self.core[0]
+                    .total_cmp(&self.core[1])
+                    .then_with(|| towers(0).total_cmp(&towers(1)))
+                    .then_with(|| self.score[0].cmp(&self.score[1])) as i8,
+            );
         }
     }
 
-    pub(super) fn advance_units(&mut self,dt:f32){
-        for (id, u) in self.units.iter_mut().enumerate() {
-            u.flash = (u.flash - dt).max(0.);
-            if u.flash > 0. {
-                // Slide the reaction along a wall, never displace into it.
-                u.pos = motion(u.pos, u.recoil * (dt * u.flash * 58.), HERO, true);
-            }
-            u.attack = (u.attack - dt).max(0.);
-            u.basic -= dt;
-            u.skill -= dt;
-            u.slow -= dt;
+    pub(super) fn advance_units(&mut self, dt: f32) {
+        for (i, u) in self.units.iter_mut().enumerate() {
             if u.hp <= 0. {
                 u.respawn -= dt;
                 if u.respawn <= 0. {
-                    *u = Unit::new(id);
-                    u.pos = SITES[side(id)]
-                        + forward(side(id)) * 76.
-                        + normal(forward(side(id))) * if id < 2 { 21. } else { -21. };
+                    *u = Unit::new(i, u.hero);
                 }
+                continue;
+            }
+            for value in &mut u.cooldown {
+                *value = (*value - dt).max(0.);
+            }
+            for timer in [
+                &mut u.flash,
+                &mut u.attack,
+                &mut u.basic,
+                &mut u.recovery,
+                &mut u.slow,
+                &mut u.root,
+                &mut u.shield_time,
+                &mut u.guard,
+                &mut u.shell,
+                &mut u.anchor_time,
+                &mut u.haste,
+                &mut u.sprint,
+                &mut u.immunity,
+                &mut u.mark_time,
+                &mut u.taunt_time,
+                &mut u.combat,
+                &mut u.think,
+            ] {
+                *timer = (*timer - dt).max(0.);
+            }
+            if u.taunt_time <= 0. {
+                u.taunt = None;
+            }
+            if u.shield_time <= 0. {
+                u.shield = 0.;
+            }
+            if u.guard <= 0. {
+                u.protected = None;
+            }
+            if u.anchor_time <= 0. {
+                u.anchor = None;
+            }
+            if u.mark_time <= 0. {
+                u.mark = None;
+                u.marks = 0;
+            }
+            if u.flash > 0. && u.shell <= 0. {
+                u.pos = motion(u.pos, u.recoil * (dt * u.flash * 58.), HERO, true);
+            }
+            if (u.pos - map().well[side(i)]).len() <= 107. {
+                u.hp = (u.hp + 72. * dt).min(PLAYER_HP);
+            }
+            if u.shell > 0. {
+                u.walking = false;
             }
         }
-    }
-    fn nearest_hero(&self, team: usize, from: P) -> Option<usize> {
-        (0..4)
-            .filter(|&i| side(i) != team && self.units[i].hp > 0.)
-            .min_by(|&a, &b| {
-                (self.units[a].pos - from)
-                    .len()
-                    .total_cmp(&(self.units[b].pos - from).len())
-            })
-    }
-
-    fn aim_at(&self, slot: usize, target: Option<usize>, look: P) -> Aim {
-        let u = self.units[0];
-        let spell = Spell::KIT[slot];
-        let manual = look.len() > 0.2;
-        let delta = target.map(|i| self.units[i].pos - u.pos);
-        let dir = if manual {
-            look.unit()
-        } else if slot == 2 {
-            u.face
-        } else {
-            delta.map_or(u.face, P::unit)
-        };
-        let distance = if spell == Spell::Orbit {
-            if manual {
-                spell.reach() * look.len().min(1.)
-            } else {
-                delta.map_or(118., P::len).min(spell.reach())
-            }
-        } else {
-            spell.reach()
-        };
-        Aim {
-            dir,
-            distance,
-            slot,
-            target,
-            manual,
-        }
-    }
-
-    fn control(&mut self, input: Input, dt: f32) {
-        self.units[0].walk(input.motion, 107., dt);
-        if input.cancel {
-            self.aim = None;
-            return;
-        }
-        let player = self.units[0];
-        if self.aim.is_none()
-            && let Some(slot) = input
-                .press
-                .iter()
-                .enumerate()
-                .position(|(i, p)| *p && self.cooldown[i] <= 0.)
-        {
-            let target = self.nearest_hero(0, player.pos);
-            self.aim = Some(self.aim_at(slot, target, input.look));
-        }
-        if let Some(mut aim) = self.aim.take() {
-            let slot = aim.slot;
-            if input.switch && slot != 2 {
-                let target = (1..4)
-                    .step_by(2)
-                    .find(|i| Some(*i) != aim.target && self.units[*i].hp > 0.);
-                if target.is_some() {
-                    aim = self.aim_at(slot, target, P::default());
-                }
-            } else if input.look.len() > 0.20 {
-                aim = self.aim_at(slot, None, input.look);
-            } else if !aim.manual
-                && let Some(target) = aim.target
-                && slot != 2
+        for i in 0..COUNT {
+            if let Some(j) = self.units[i].link
+                && (self.units[j].hp <= 0.
+                    || self.units[i].hp <= 0.
+                    || (self.units[i].pos - self.units[j].pos).len() > 335.)
             {
-                if self.units[target].hp <= 0. {
-                    return;
-                }
-                aim = self.aim_at(slot, Some(target), P::default());
+                self.units[i].link = None;
             }
-            self.units[0].face = aim.dir;
-            if input.down[slot] {
-                self.aim = Some(aim);
-            } else {
-                self.cast(aim);
-            }
-        } else if input.attack && player.basic <= 0. {
-            self.basic(0);
-        }
-    }
-    fn cast(&mut self, aim: Aim) {
-        if self.cooldown[aim.slot] > 0. {
-            return;
-        }
-        let from = self.units[0].pos;
-        let dest = aim.point(from);
-        let spell = Spell::KIT[aim.slot];
-        if spell == Spell::Blink {
-            // A completely blocked dash neither deals damage nor spends cooldown.
-            if (dest - from).len() < 1. {
-                return;
-            }
-            self.units[0].pos = dest;
-        }
-        self.units[0].attack = 0.39;
-        self.units[0].face = aim.dir;
-        self.cooldown[aim.slot] = COOLDOWNS[aim.slot];
-        self.launch(spell, from, dest, 0);
-    }
-    pub(super) fn launch(&mut self, spell: Spell, from: P, to: P, team: usize) {
-        let cue=match spell{
-            Spell::Return=>Cue::Wind,Spell::Orbit=>Cue::Chime,
-            Spell::Blink=>Cue::Rush,Spell::Helix=>Cue::Rise,
-            Spell::Blast=>Cue::Thorn,Spell::Ward=>Cue::Water,Spell::Fire=>Cue::Roll,
-            Spell::Bolt(_)=>Cue::Cast,
-        };
-        if !matches!(spell,Spell::Bolt(_)) || self.preview.is_some() { self.cues|=cue.bit(); }
-        self.spells.push(Fx::new(spell, from, to, team));
-    }
-    fn basic(&mut self, id: usize) {
-        let from = self.units[id].pos;
-        let team = side(id);
-        let enemy = 1 - team;
-        let reach = Spell::Bolt(Source::Hero(id)).reach();
-        let priority = (id == 0 && (SITES[enemy] - from).len() < 112.).then_some(SITES[enemy]);
-        let target = priority
-            .or_else(|| {
-                self.nearest_hero(team, from)
-                    .map(|i| self.units[i].pos)
-                    .filter(|p| (*p - from).len() <= reach)
-            })
-            .or_else(|| {
-                self.army
-                    .iter()
-                    .filter(|m| m.team == enemy && (m.pos - from).len() <= reach)
-                    .min_by_key(|m| (m.pos - from).len() as i32)
-                    .map(|m| m.pos)
-            })
-            .or_else(|| ((SITES[enemy] - from).len() <= reach).then_some(SITES[enemy]));
-        if let Some(to) = target {
-            self.units[id].basic = if id == 0 { 0.52 } else { 1.23 };
-            self.units[id].attack = 0.28;
-            self.units[id].face = (to - from).unit();
-            self.launch(Spell::Bolt(Source::Hero(id)), from, to, team);
         }
     }
     fn choreography(&mut self, dt: f32) {
@@ -681,262 +781,24 @@ impl Match {
         };
         self.units[0].walk(motion, 43., dt);
         if let Some(&(when, slot)) = CUES.get(self.demo_step) {
-            let target = self.nearest_hero(0, self.units[0].pos);
-            let mut aim = self.aim_at(slot, target, P::default());
+            let target = self.closest(0, false, 395., None);
+            let mut aim = self.aim_at(0, slot, target, P::default());
             if slot == 2 {
                 aim.dir = P(0.97, 0.24);
             }
             if t >= when {
                 self.aim = None;
-                self.cast(aim);
+                self.cast(0, aim);
                 self.demo_step += 1;
             } else if when - t < 0.24 {
                 self.aim = Some(aim);
             }
         }
         if self.aim.is_none() && self.units[0].basic <= 0. && t > 4.5 {
-            self.basic(0);
+            self.basic(0, None);
         }
-    }
-
-    fn bot(&mut self, id: usize, dt: f32) {
-        let unit = self.units[id];
-        if unit.hp <= 0. {
-            return;
-        }
-        let team = side(id);
-        let target = self
-            .nearest_hero(team, unit.pos)
-            .map_or(SITES[1 - team], |i| self.units[i].pos);
-        let delta = target - unit.pos;
-        let ideal = match id {
-            1 => 122.,
-            2 => 91.,
-            _ => 169.,
-        };
-        let direction = delta.unit();
-        let orbit = normal(direction) * ((self.time * 0.98 + id as f32 * 2.).sin() * 0.74);
-        let mut movement = if unit.hp < 52. && (unit.pos - SITES[team]).len() > 44. {
-            (SITES[team] - unit.pos).unit()
-        } else {
-            direction * ((delta.len() - ideal) * 0.035).clamp(-0.72, 1.) + orbit
-        };
-        // Steer toward the open ford if a direct chase runs into a headland.
-        if motion(unit.pos, movement * 12., HERO, false) == unit.pos {
-            movement = (P::default() - unit.pos).unit();
-        }
-        self.units[id].walk(movement, 42., dt);
-        self.units[id].face = direction;
-        if unit.basic <= 0. && self.time > 1.4 {
-            self.basic(id);
-        }
-        if unit.skill <= 0. && delta.len() <= 235. {
-            self.units[id].skill = 5.6;
-            self.units[id].attack = 0.38;
-            let (spell, end) = match id {
-                1 => (Spell::Fire, unit.pos + direction * Spell::Fire.reach()),
-                2 => (Spell::Ward, unit.pos),
-                _ => (Spell::Blast, target),
-            };
-            self.launch(spell, unit.pos, end, team);
-        }
-    }
-
-    fn update_army(&mut self, dt: f32) {
-        for i in 0..self.army.len() {
-            let p = self.army[i].pos;
-            let team = self.army[i].team;
-            let enemy = 1 - team;
-            self.army[i].velocity = P::default();
-            self.army[i].next -= dt;
-            let foe = self
-                .army
-                .iter()
-                .enumerate()
-                .filter(|(_, m)| m.team == enemy && m.hp > 0. && (m.pos - p).len() < 49.)
-                .min_by_key(|(_, m)| (m.pos - p).len() as i32)
-                .map(|(j, _)| j);
-            let tower = (SITES[enemy] - p).len() < 46.;
-            if foe.is_some() || tower {
-                if self.army[i].next <= 0. {
-                    self.army[i].next = 1.15;
-                    let at = if let Some(j) = foe {
-                        self.army[j].hp -= 9.;
-                        self.army[j].pos
-                    } else {
-                        self.tower[enemy] = (self.tower[enemy] - 8.).max(0.);
-                        SITES[enemy]
-                    };
-                    self.launch(Spell::Bolt(Source::Troop), p, at, team);
-                    // Small minion missiles are cosmetic after their direct strike.
-                    self.spells.last_mut().unwrap().pulses = 1;
-                }
-            } else {
-                let dir = (SITES[enemy] - p).unit();
-                self.army[i].pos = motion(p, dir * (29. * dt), SOLDIER, true);
-                self.army[i].velocity = self.army[i].pos - p;
-            }
-        }
-        for (team, &base) in SITES.iter().enumerate() {
-            self.tower_cd[team] -= dt;
-            if self.tower_cd[team] > 0. {
-                continue;
-            }
-            let target = self
-                .army
-                .iter()
-                .find(|m| m.team != team && m.hp > 0. && (m.pos - base).len() < 103.)
-                .map(|m| m.pos)
-                .or_else(|| {
-                    self.nearest_hero(team, base)
-                        .map(|i| self.units[i].pos)
-                        .filter(|q| (*q - base).len() < 103.)
-                });
-            if let Some(q) = target {
-                self.tower_cd[team] = 1.2;
-                self.launch(Spell::Bolt(Source::Tower), base, q, team);
-            }
-        }
-    }
-
-    pub(super) fn effects(&mut self, dt: f32) {
-        for hit in &mut self.hits {
-            hit.left -= dt;
-        }
-        self.hits.retain(|h| h.left > 0.);
-        for k in 0..self.spells.len() {
-            self.spells[k].age += dt;
-            let fx = self.spells[k];
-            if !fx.due() {
-                continue;
-            }
-            self.spells[k].pulses += 1;
-            let mut contact = false;
-            let mut primary = false;
-            let mut axis = (fx.to - fx.from).unit();
-            if fx.spell == Spell::Return && fx.phase() > 0.445 {
-                axis = axis * -1.;
-            }
-            let heavy = matches!(fx.spell, Spell::Blink | Spell::Blast)
-                || fx.spell == Spell::Helix && matches!(fx.pulses, 0 | 3);
-            for (id, u) in self.units.iter_mut().enumerate() {
-                if u.hp <= 0. {
-                    continue;
-                }
-                let heal = fx.spell == Spell::Ward;
-                if heal != (side(id) == fx.team) {
-                    continue;
-                }
-                let amount = fx.damage(u.pos);
-                if amount <= 0. {
-                    continue;
-                }
-                if heal {
-                    if u.hp >= PLAYER_HP {
-                        continue;
-                    }
-                    self.cues |= Cue::Mend.bit();
-                    u.hp = (u.hp + amount).min(PLAYER_HP);
-                } else {
-                    u.hp = (u.hp - amount).max(0.);
-                    contact = true;
-                    primary = primary || id == 0 || fx.team == 0;
-                    u.flash = if heavy { 0.15 } else { 0.105 };
-                    u.recoil = axis
-                        * if heavy {
-                            8.
-                        } else if fx.spell == Spell::Return {
-                            4.
-                        } else {
-                            0.
-                        };
-                    if fx.spell == Spell::Orbit {
-                        u.slow = 0.88;
-                    }
-                    if u.hp <= 0. {
-                        u.respawn = 3.2;
-                        self.score[fx.team] += 1;
-                    }
-                }
-                self.hits.push(Hit {
-                    spell: fx.spell,
-                    axis,
-                    height: 24.,
-                    heavy,
-                    at: u.pos,
-                    value: amount as i32,
-                    left: 0.55,
-                    healed: heal,
-                });
-            }
-            if fx.spell == Spell::Ward {
-                continue;
-            }
-            for m in &mut self.army {
-                if m.team != fx.team && m.hp > 0. {
-                    let damage = fx.damage(m.pos);
-                    if damage > 0. {
-                        m.hp -= damage;
-                        contact = true;
-                        self.hits.push(Hit {
-                            at: m.pos,
-                            height: 9.,
-                            axis,
-                            spell: fx.spell,
-                            heavy: false,
-                            value: 0,
-                            left: 0.31,
-                            healed: false,
-                        });
-                    }
-                }
-            }
-            let enemy = 1 - fx.team;
-            let scale = if self
-                .army
-                .iter()
-                .any(|m| m.team == fx.team && (m.pos - SITES[enemy]).len() < 110.)
-            {
-                1.
-            } else {
-                0.22
-            };
-            let amount = fx.damage(SITES[enemy]) * scale;
-            if amount > 0. && self.tower[enemy] > 0. {
-                contact = true;
-                self.tower[enemy] = (self.tower[enemy] - amount).max(0.);
-                self.hits.push(Hit {
-                    at: SITES[enemy],
-                    height: 33.,
-                    axis,
-                    spell: fx.spell,
-                    heavy: false,
-                    value: 0,
-                    left: 0.31,
-                    healed: false,
-                });
-            }
-            if contact {
-                let cue = if heavy && primary {
-                    Cue::Drum
-                } else if primary && !matches!(fx.spell,Spell::Bolt(_)) {
-                    Cue::Crack
-                } else {
-                    Cue::Tap
-                };
-                self.cues |= cue.bit();
-                if primary && heavy {
-                    self.hit_stop = 0.045;
-                    self.shake = 0.105;
-                } else if primary && fx.spell == Spell::Return {
-                    self.shake = self.shake.max(0.05);
-                }
-            }
-        }
-        self.spells.retain(|fx| fx.age < fx.spell.lifetime());
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -944,6 +806,7 @@ mod tests {
     #[test]
     fn heavy_contact_pauses_motion_but_not_the_clock_or_input() {
         let mut g = Match::new(false);
+        g.camera = P::default();
         g.army.clear();
         g.units[1].pos = P(0., 0.);
         g.launch(Spell::Helix, P(-70., 0.), P(120., 0.), 0);
@@ -965,9 +828,10 @@ mod tests {
     #[test]
     fn whiff_has_no_hit_sparks_recoil_or_percussion() {
         let mut g = Match::new(false);
+        g.camera = P::default();
         g.launch(Spell::Helix, P(-255., -200.), P(-240., -150.), 0);
-        assert_eq!(g.cues,Cue::Rise.bit());
-        g.cues=0;
+        assert_eq!(g.cues, Cue::Rise.bit());
+        g.cues = 0;
         for _ in 0..60 {
             g.effects(1. / 30.);
         }
@@ -979,15 +843,15 @@ mod tests {
             let mut g = Match::new(false);
             let start = dir * 66.;
             g.units[0].pos = start;
-            let aim = g.aim_at(2, None, dir);
+            let aim = g.aim_at(0, 2, None, dir);
             let end = aim.point(start);
             assert!((end - start).len() < Spell::Blink.reach());
-            g.cast(aim);
+            g.cast(0, aim);
             assert_eq!(g.units[0].pos, end);
             assert_eq!(g.spells[0].to, end);
-            g.cooldown[2] = 0.;
-            g.cast(aim);
-            assert_eq!(g.cooldown[2], 0.);
+            g.units[0].cooldown[2] = 0.;
+            g.cast(0, aim);
+            assert_eq!(g.units[0].cooldown[2], 0.);
             assert_eq!(g.spells.len(), 1);
         }
     }
@@ -995,19 +859,22 @@ mod tests {
     #[test]
     fn target_can_be_switched_and_a_lost_lock_is_free() {
         let mut g = Match::new(false);
+        g.units[0].pos = P::default();
+        g.units[1].pos = P(85., 0.);
+        g.units[3].pos = P(102., -55.);
         let mut held = Input::default();
         held.press[1] = true;
         held.down[1] = true;
         g.control(held, 0.03);
-        assert_eq!(g.aim.unwrap().target, Some(1));
+        assert_eq!(g.aim.unwrap().target, Some(Target::Hero(1)));
         held.press[1] = false;
         held.switch = true;
         g.control(held, 0.03);
-        assert_eq!(g.aim.unwrap().target, Some(3));
+        assert_eq!(g.aim.unwrap().target, Some(Target::Hero(3)));
         g.units[3].hp = 0.;
         g.control(Input::default(), 0.03);
         assert!(g.aim.is_none() && g.spells.is_empty());
-        assert_eq!(g.cooldown[1], 0.);
+        assert_eq!(g.units[0].cooldown[1], 0.);
     }
 
     #[test]
@@ -1125,7 +992,7 @@ mod tests {
         );
         assert!(!m.gallery);
         assert_eq!(m.time, clock);
-        assert_eq!(m.units.len(), 4);
+        assert_eq!(m.units.len(), 10);
     }
 
     #[test]
@@ -1165,3 +1032,6 @@ mod tests {
         assert!(g.auto && !g.gallery);
     }
 }
+#[cfg(test)]
+#[path = "campaign_tests.rs"]
+mod campaign_tests;

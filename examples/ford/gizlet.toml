@@ -5,14 +5,14 @@ category = "game"
 subcategories = ["action"]
 version = "0.3.0"
 runtime = 1
-description = "Practice four spells in a short offline 2v2 river skirmish."
+description = "Choose one of ten heroes and lead a five-hero team across three lanes to break the enemy core."
 color = "#29685c"
 icon = "assets/icon.png"
 
 [names]
 zh-CN = "星渡河谷"
 [descriptions]
-zh-CN = "操控星弦施放四种技能，在河道对抗中摧毁敌塔。"
+zh-CN = "十位英雄，三路交锋。带领四名队友争夺野区、护送兵线，攻破敌方核心。"
 [[packages]]
 target = "aarch64-unknown-linux-gnu"
 tier = "lite"

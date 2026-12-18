@@ -62,9 +62,10 @@ pub fn export(renderer: &Renderer, output: &Path, stills: bool) {
         }
         let aim = Aim {
             slot,
+            spell,
             dir,
             distance,
-            target: Some(target),
+            target: Some(Target::Hero(target)),
             manual: false,
         };
         if slot < 4 {

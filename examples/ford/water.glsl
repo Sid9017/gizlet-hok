@@ -13,7 +13,7 @@ float swell(vec2 p) {
                mix(randomCell(cell+vec2(0.,1.)),randomCell(cell+1.),u.x),u.y);
 }
 void main() {
-    float s=fragTexCoord.x*1344.-672.;
+    float s=fragTexCoord.x*3648.-1824.;
     float v=2.*fragTexCoord.y-1.;
     float w=v*(67.+7.*sin(s*.023)+3.*cos(s*.047));
     float time=elapsed;

@@ -1,8 +1,10 @@
 //! Moonford battle effects. All positions, including previews, stay in the
 //! simulation's ground coordinates. Only actual Hit records emit hit debris.
+use crate::abilities::Art::{self, *};
 use crate::matchplay::*;
 use crate::particles::{Brush, Form, Palette, at};
 use crate::render::{INK, polar, rgb};
+use crate::terrain::{TOWERS, map};
 use std::f32::consts::PI;
 
 const MOON: Palette = Palette(rgb(35, 13, 99), rgb(125, 86, 255), rgb(250, 245, 255));
@@ -47,31 +49,41 @@ fn palette(spell: Spell) -> Palette {
         Spell::Blast => ROOT,
         Spell::Ward | Spell::Bolt(Source::Hero(2)) => TIDE,
         Spell::Bolt(Source::Hero(3)) => FERN,
+        Spell::Art(Drum | Rush | Taunt) | Spell::Bolt(Source::Hero(9)) => FLAME,
+        Spell::Art(Seal | Wall | Guard | Summit) | Spell::Bolt(Source::Hero(4)) => JADE,
+        Spell::Art(Seed | Vine | Blossom) => FERN,
+        Spell::Art(Cleanse | Wave | Dome) => TIDE,
+        Spell::Art(Ink | Decoy | Swap | Execute) | Spell::Bolt(Source::Hero(8)) => MOON,
+        Spell::Art(Shuttle | Link | Bridge | Cocoon | Tail | Leap | Reflect | Twins)
+        | Spell::Bolt(Source::Hero(7)) => ROSE,
+        Spell::Art(_) | Spell::Bolt(Source::Hero(5 | 6)) => SUN,
         _ => ICE,
     }
 }
 
-pub fn battle(b: &mut Brush<'_>, g: &Match, obscured: [bool; 2]) {
+pub fn battle(b: &mut Brush<'_>, g: &Match, obscured: [bool; TOWERS]) {
     environment(b, g, obscured);
     if let Some(aim) = g.aim {
         let p = g.units[0].pos;
         let end = aim.point(p);
-        let fx = Fx::new(Spell::KIT[aim.slot], p, end, 0);
+        let fx = Fx::new(aim.spell, p, end, 0);
         b.preview(|b| forecast(b, fx, g.time, 0.76));
         if !aim.manual
             && fx.spell != Spell::Blink
-            && let Some(u) = aim.target.and_then(|id| g.units.get(id))
-            && u.hp > 0.
+            && let Some(lock) = aim.target.and_then(|t| g.position(t))
         {
             // A pair of gold pinions flanks the locked unit, clear of its name.
             for s in [-1., 1.] {
-                let a = at(u.pos + P(s * 28., -6.), 46. + (g.time * 5.).sin() * 3.);
+                let a = at(lock + P(s * 28., -6.), 46. + (g.time * 5.).sin() * 3.);
                 b.mesh(Form::Leaf, a, P(-s, 0.), [9., 10., 14.], SUN, 1.);
                 b.shard(a.offset(P(s * 4., 0.), 6.), EAST, 3., SUN, 0.93);
             }
         }
     }
     for &fx in &g.spells {
+        if along(fx.from, fx.to, g.camera) > 660. {
+            continue;
+        }
         let t = fx.phase();
         if t < 0. {
             let charge = sat(fx.age / fx.spell.windup());
@@ -89,19 +101,22 @@ pub fn battle(b: &mut Brush<'_>, g: &Match, obscured: [bool; 2]) {
             Spell::Blast => brambles(b, fx, t, a),
             Spell::Ward => spring(b, fx, t, a),
             Spell::Bolt(source) => bolt(b, fx, t, source),
+            Spell::Art(art) => weave(b, fx, art, t, a, false),
         }
     }
     for hit in &g.hits {
-        contact(b, hit)
+        if (hit.at - g.camera).len() < 524. {
+            contact(b, hit)
+        }
     }
 }
 
-fn environment(b: &mut Brush<'_>, g: &Match, obscured: [bool; 2]) {
+fn environment(b: &mut Brush<'_>, g: &Match, obscured: [bool; TOWERS]) {
     let clock = g.time;
     // Contact shadows, no team badges at the feet. The player carries a
     // small lunar familiar; the other actors use the existing team health bars.
     for (i, u) in g.units.iter().enumerate() {
-        if u.hp <= 0. {
+        if u.hp <= 0. || (u.pos - g.camera).len() > 540. {
             continue;
         }
         let p = u.pos;
@@ -114,6 +129,48 @@ fn environment(b: &mut Brush<'_>, g: &Match, obscured: [bool; 2]) {
             0.34,
             false,
         );
+        if u.shell > 0. || u.shield > 0. || u.guard > 0. {
+            let c = if u.shell > 0. { ROSE } else { SUN };
+            for j in 0..3 {
+                let d = polar(clock * 2.8 + j as f32 * 2.094);
+                b.mesh(
+                    Form::Leaf,
+                    at(p + d * 24., 22. + 6. * (clock * 6. + j as f32).sin()),
+                    normal(d),
+                    [10., 5., 19.],
+                    c,
+                    0.86,
+                );
+            }
+        }
+        if let Some(q) = u.anchor {
+            let (form, c) = if u.hero == 5 {
+                (Form::Swallow, SUN)
+            } else {
+                (Form::Spirit, MOON)
+            };
+            b.mesh(
+                form,
+                at(q, 22. + (clock * 6.).sin() * 4.),
+                u.face,
+                [22., 19., 18.],
+                c,
+                0.97,
+            );
+        }
+        for &q in u.seeds.iter().flatten() {
+            b.mesh(Form::Leaf, at(q, 13.), EAST, [14., 15., 17.], JADE, 1.);
+        }
+        if let Some(focus) = u.mark.and_then(|t| g.position(t)) {
+            b.mesh(
+                Form::Lantern,
+                at(focus, 61.),
+                polar(clock),
+                [7., 7., 10.],
+                if u.hero == 6 { SUN } else { MOON },
+                0.97,
+            );
+        }
         if i == 0 && g.aim.is_none() {
             let wisp = at(
                 p + P(-22. + 2. * (clock * 3.).sin(), 3.),
@@ -131,10 +188,13 @@ fn environment(b: &mut Brush<'_>, g: &Match, obscured: [bool; 2]) {
         }
     }
     for soldier in &g.army {
+        if (soldier.pos - g.camera).len() > 514. {
+            continue;
+        }
         b.spill(at(soldier.pos, 1.97), EAST, P(11., 7.), INK, 0.65, false);
     }
-    for (i, site) in SITES.into_iter().enumerate() {
-        if g.tower[i] <= 0. {
+    for (i, site) in map().towers.into_iter().enumerate() {
+        if g.tower[i] <= 0. || (site - g.camera).len() > 526. {
             continue;
         }
         b.spill(
@@ -148,7 +208,7 @@ fn environment(b: &mut Brush<'_>, g: &Match, obscured: [bool; 2]) {
         if obscured[i] {
             continue;
         }
-        let c = team_color(i);
+        let c = team_color(side(i));
         let peak = at(site, 86. + (clock * 2.5).sin() * 3.2);
         b.mesh(
             Form::Lantern,
@@ -326,6 +386,7 @@ fn forecast(b: &mut Brush<'_>, fx: Fx, time: f32, power: f32) {
             }
         }
         Spell::Fire => faults(b, fx, power, 0., a),
+        Spell::Art(art) => weave(b, fx, art, time, a, true),
         Spell::Bolt(_) => {}
     }
 }
@@ -783,7 +844,20 @@ fn bolt(b: &mut Brush<'_>, fx: Fx, t: f32, source: Source) {
         Source::Hero(0) => (Form::Moon, MOON, 9., 29.),
         Source::Hero(1) => (Form::Basalt, FLAME, 8., 24.),
         Source::Hero(2) => (Form::Spirit, TIDE, 9., 22.),
-        Source::Hero(_) => (Form::Leaf, FERN, 10., 24.),
+        Source::Hero(3) => (Form::Leaf, FERN, 10., 24.),
+        Source::Hero(id) => (
+            [
+                Form::Basalt,
+                Form::Swallow,
+                Form::Lantern,
+                Form::Spear,
+                Form::Thorn,
+                Form::Spirit,
+            ][id - 4],
+            palette(fx.spell),
+            9.,
+            26.,
+        ),
         Source::Tower => (Form::Lantern, team_color(fx.team), 11., 87.),
         Source::Troop => (Form::Spear, team_color(fx.team), 5., 14.),
     };
@@ -865,5 +939,246 @@ fn contact(b: &mut Brush<'_>, hit: &Hit) {
             c,
             1. - t,
         );
+    }
+}
+
+// The held pose samples the same volume as the cast. Each family uses a
+// different silhouette, path and rhythm, with its own mesh at the cursor.
+fn weave(b: &mut Brush<'_>, fx: Fx, art: Art, time: f32, alpha: f32, preview: bool) {
+    let d = direction(fx);
+    let n = normal(d);
+    let c = palette(fx.spell);
+    let r = fx.spell.radius();
+    let life = fx.spell.lifetime() - fx.spell.windup();
+    let u = if preview {
+        (time * 1.35).fract()
+    } else {
+        sat(time / life)
+    };
+    let f = if preview { u } else { sat(time * 3.9) };
+    let power = if preview {
+        0.68 + 0.24 * bell(u)
+    } else {
+        0.42 + 0.58 * bell(f)
+    };
+    let size = if preview { 11. } else { 8. + 11. * power };
+    let mut piece = |form, pos, h, axis, stretch, color| {
+        let p = at(pos, h);
+        b.mesh(
+            form,
+            p,
+            axis,
+            [size, size * 0.75, size * stretch],
+            color,
+            alpha,
+        );
+        b.shard(
+            p.offset(axis * (-size), 2.),
+            axis,
+            size * 0.3,
+            color,
+            alpha * 0.87,
+        );
+    };
+    match art {
+        Wall | Seal | Summit => {
+            let count = if art == Wall { 5 } else { 3 };
+            for j in 0..count {
+                let k = j as f32;
+                let axis = polar(k * 2.094);
+                let at = match art {
+                    Wall => fx.to + n * ((k - 2.) * r * 0.41),
+                    Seal => fx.to + axis * 19.,
+                    _ => fx.to + axis * r * (0.86 - 0.32 * f),
+                };
+                let height = if art == Seal {
+                    (1. - f) * 57. + 13.
+                } else {
+                    10. + 17. * power
+                };
+                piece(
+                    Form::Basalt,
+                    at,
+                    height,
+                    axis,
+                    if art == Seal { 1.12 } else { 2.3 },
+                    c,
+                );
+            }
+        }
+        Flock | Rush | Kite | Glide | Reel | Wave | Bridge => {
+            let tracks = match art {
+                Flock => 3,
+                Wave => 5,
+                Kite => 1,
+                _ => 2,
+            };
+            for k in 0..tracks {
+                let step = k as f32 - (tracks as f32 - 1.) * 0.5;
+                let angle = if art == Flock { step * 0.32 } else { 0. };
+                let axis = d * angle.cos() + n * angle.sin();
+                let form = match art {
+                    Flock | Kite => Form::Swallow,
+                    Rush => Form::Basalt,
+                    Wave => Form::Spirit,
+                    _ => Form::Leaf,
+                };
+                let offset = if art == Flock { 0. } else { step * 19. };
+                let distance = (fx.to - fx.from).len();
+                let origin = fx.from + n * offset;
+                for j in 0..if art == Bridge { 8 } else { 3 } {
+                    let v = if art == Bridge {
+                        (j as f32 + 0.5) / 8.
+                    } else {
+                        sat(f - j as f32 * 0.13)
+                    };
+                    let h = if art == Bridge {
+                        5. + 2. * (v * 12. - time * 8.).sin()
+                    } else {
+                        14. + 19. * bell(v)
+                    };
+                    let bend = if art == Reel || art == Glide {
+                        14. * (v * 6. + time * 4.).sin()
+                    } else {
+                        0.
+                    };
+                    piece(
+                        form,
+                        origin + axis * (distance * v) + n * bend,
+                        h,
+                        axis,
+                        0.78,
+                        if k % 2 == 0 { c } else { SUN },
+                    );
+                }
+            }
+        }
+        Guard | Shuttle | Link | Cleanse | Swap | Twins | Chain | Leap => {
+            for side in [-1., 1.] {
+                let t = if art == Swap && side > 0. { 1. - f } else { f };
+                let p = mix(fx.from, fx.to, t) + n * (side * bell(t) * 26.);
+                let z = match art {
+                    Guard | Leap => 67.,
+                    Twins => 37.,
+                    _ => 22.,
+                };
+                let form = if matches!(art, Link | Shuttle) {
+                    Form::Spear
+                } else {
+                    Form::Spirit
+                };
+                piece(
+                    form,
+                    p,
+                    21. + bell(t) * z,
+                    d,
+                    1.26,
+                    if side < 0. { c } else { SUN },
+                );
+            }
+        }
+        Tail | Ink | Execute => {
+            let phase = if art == Execute {
+                (time * 5.).fract()
+            } else {
+                f
+            };
+            for j in 0..6 {
+                let a = (sat(phase - j as f32 * 0.052) - 0.5) * 2.18;
+                let axis = d * a.cos() + n * a.sin();
+                let p = if art == Execute {
+                    fx.to + normal(axis) * 23.
+                } else {
+                    fx.from + axis * (fx.spell.reach() * 0.8)
+                };
+                piece(
+                    if art == Ink { Form::Thorn } else { Form::Moon },
+                    p,
+                    14. + bell(phase) * 21.,
+                    normal(axis),
+                    0.82,
+                    c,
+                );
+            }
+        }
+        Drum | Taunt | Reflect | Dome | Cocoon | Split => {
+            let count = match art {
+                Split => 2,
+                Reflect | Drum => 3,
+                Taunt => 6,
+                _ => 9,
+            };
+            for i in 0..count {
+                let v = i as f32 / count as f32;
+                let ray = polar(v * PI * 2. + time * 3.6);
+                let width = match art {
+                    Taunt => (time * 2.2).fract() * r,
+                    Dome => r * 0.73,
+                    Cocoon => 17.,
+                    _ => 29.,
+                };
+                let z = match art {
+                    Cocoon => v * 54. + 4.,
+                    Dome => 26. + bell(v) * 46.,
+                    _ => 18. + 10. * bell(u),
+                };
+                let form = if matches!(art, Drum | Taunt | Split) {
+                    Form::Lantern
+                } else {
+                    Form::Leaf
+                };
+                piece(
+                    form,
+                    fx.to + ray * width,
+                    z,
+                    ray,
+                    if art == Cocoon { 1.7 } else { 1. },
+                    c,
+                );
+            }
+        }
+        Blossom | Seed | Vine | Beacon | Swarm | Decoy => {
+            let count = match art {
+                Swarm => 10,
+                Seed | Beacon | Decoy => 2,
+                _ => 6,
+            };
+            for i in 0..count {
+                let v = (u + noise(i)).fract();
+                let ray = polar(i as f32 * 2.4 + time * 1.72);
+                let q = match art {
+                    Vine => 1. - f,
+                    Swarm => bell(v),
+                    Blossom => f,
+                    _ => 0.21,
+                };
+                let form = match art {
+                    Vine => Form::Thorn,
+                    Blossom | Seed => Form::Leaf,
+                    Decoy => Form::Spirit,
+                    _ => Form::Lantern,
+                };
+                let origin = if art == Seed {
+                    mix(fx.from, fx.to, f)
+                } else {
+                    fx.to
+                };
+                piece(
+                    form,
+                    origin + ray * (q * r * 0.78),
+                    9. + bell(v) * 31.,
+                    ray,
+                    1.15,
+                    if art == Blossom && i % 2 == 1 {
+                        ROSE
+                    } else {
+                        c
+                    },
+                );
+            }
+        }
+    }
+    if preview {
+        b.mesh(Form::Spear, at(fx.to, 13.), d, [12., 13., 15.], c, alpha);
     }
 }

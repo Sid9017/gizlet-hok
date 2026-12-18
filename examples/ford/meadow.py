@@ -6,6 +6,8 @@ from random import Random
 import models as tools
 from mathutils import Vector as V
 
+from lanes import margin
+
 
 def point(t, w, h=0.0):
     # Basis follows the channel and the lane. Blender Y is runtime -Z.
@@ -31,7 +33,11 @@ def width(w):
 
 
 def distance(t, w):
-    return abs(t - road(w)) - width(w) + 3 * sin(t * 0.227 + w * 0.108) + 2.2 * cos(w * 0.258 - t * 0.092)
+    if abs(w) < 395 and abs(t) < 155:
+        return (
+            abs(t - road(w)) - width(w) + 3 * sin(t * 0.227 + w * 0.108) + 2.2 * cos(w * 0.258 - t * 0.092)
+        )
+    return margin(0.76 * t + 0.65 * w, 0.65 * t - 0.76 * w)
 
 
 def altitude(t, w):
@@ -59,7 +65,7 @@ def wash(x, y):
 class Floodplain:
     def __init__(self, sites, lamps):
         self.footprints = {}
-        self.shade = []
+        self.shade = {}
         for _, x, z, s in sites:
             self.shadow(x, -z, 26 * s, 23 * s, 0.65)
             self.shadow(x + 25 * s, -z - 17 * s, 69 * s, 57 * s, 0.54)
@@ -86,11 +92,13 @@ class Floodplain:
         )
 
     def shadow(self, x, y, rx, ry, amount):
-        self.shade.append((x, y, 1 / rx, 1 / ry, amount))
+        for i in range(int((x - rx) // 100), int((x + rx) // 100) + 1):
+            for j in range(int((y - ry) // 100), int((y + ry) // 100) + 1):
+                self.shade.setdefault((i, j), []).append((x, y, 1 / rx, 1 / ry, amount))
 
     def light(self, x, y):
         occlusion = 0.0
-        for a, b, inv_x, inv_y, strength in self.shade:
+        for a, b, inv_x, inv_y, strength in self.shade.get((x // 100, y // 100), ()):
             u = (x - a) * inv_x
             if abs(u) > 1.0:
                 continue
@@ -113,12 +121,12 @@ class Floodplain:
     def banks(self, add):
         # Short transverse sections preserve the narrow wet margin and worn
         # edge of the path without a second nearly coplanar road surface.
-        steps = [0, 2.8, 5, 8, 12, 17, 24] + list(range(32, 435, 9)) + [458, 498, 550, 620, 680]
+        steps = [0, 2.8, 5, 8, 12, 17, 24] + list(range(32, 1350, 14)) + [1400, 1500, 1660, 1890]
         for sign in (-1, 1):
             m = tools.Surface()
             rows = []
-            for j in range(-84, 85):
-                t = j * 8.0
+            for j in range(-152, 153):
+                t = j * 12.0
                 row = []
                 for gap in steps:
                     w = sign * (shore(t) + gap)
@@ -140,14 +148,16 @@ class Floodplain:
         rng = Random(24891)
         # Independent bend cells, grouped into meshes below the 16-bit GLB
         # index limit. Each tile remains separately selectable in Blender.
-        for ix in range(-2, 2):
-            for iy in range(-2, 2):
+        for ix in range(-5, 5):
+            for iy in range(-5, 5):
                 m = tools.Surface()
                 uv = []
-                for a in range(10):
-                    for b in range(10):
-                        cx = ix * 210 + 21 * (a + 0.5) + rng.uniform(-2, 2)
-                        cy = iy * 210 + 21 * (b + 0.5) + rng.uniform(-2, 2)
+                n = 10 if max(abs(ix + 0.5), abs(iy + 0.5)) < 2 else 6
+                pitch = 210 / n
+                for a in range(n):
+                    for b in range(n):
+                        cx = ix * 210 + pitch * (a + 0.5) + rng.uniform(-2, 2)
+                        cy = iy * 210 + pitch * (b + 0.5) + rng.uniform(-2, 2)
                         t = (0.76 * cx - 0.65 * cy) / 1.0001
                         w = (0.65 * cx + 0.76 * cy) / 1.0001
                         if abs(w) < shore(t) - 11 or distance(t, w) < -29:
@@ -158,11 +168,15 @@ class Floodplain:
                         # Tips share the direction of a prevailing gust. The three
                         # sections bend by progressively different amounts.
                         breeze = 0.45 * sin(cx * 0.025 + cy * 0.04) + 0.39 * cos(cy * 0.073)
-                        for seed in range(16):
+                        for seed in range(16 if n == 10 else 8):
                             # Jitter the root inside a stratum. Large gaps read as
                             # bald spots when the camera shows the bank close up.
-                            x = cx + (seed % 4 - 1.5) * 5.25 + rng.uniform(-3.55, 3.55)
-                            y = cy + (seed // 4 - 1.5) * 5.25 + rng.uniform(-3.55, 3.55)
+                            x = cx + (seed % 4 - 1.5) * pitch / 4 + rng.uniform(-3.55, 3.55)
+                            y = (
+                                cy
+                                + (seed // 4 - (1.5 if n == 10 else 0.5)) * pitch / (4 if n == 10 else 2)
+                                + rng.uniform(-3.55, 3.55)
+                            )
                             u = (0.76 * x - 0.65 * y) / 1.0001
                             v = (0.65 * x + 0.76 * y) / 1.0001
                             gap = abs(v) - shore(u)
@@ -182,7 +196,7 @@ class Floodplain:
                             )
                             h = rng.uniform(10.6, 20.0) * lush
                             lean = h * (breeze * 0.53 - 0.34 + rng.uniform(-0.18, 0.19))
-                            for _ in range(rng.randint(3, 4)):
+                            for _ in range(rng.randint(3, 4) if n == 10 else 3):
                                 dx, dy = rng.uniform(-3.2, 3.2), rng.uniform(-2.9, 2.9)
                                 foot = V((x + dx, y + dy, altitude(u, v) - 0.58))
                                 height = h * rng.uniform(0.61, 1.17)

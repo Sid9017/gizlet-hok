@@ -361,7 +361,7 @@ mod tests {
                 aiming: false,
             },
             game,
-            [false; 2],
+            [false; crate::terrain::TOWERS],
         );
         for layer in [&batch.solid, &batch.soft, &batch.light, &batch.cues] {
             assert!(layer.len().is_multiple_of(3));
@@ -376,9 +376,14 @@ mod tests {
     fn releasing_a_skill_drops_the_through_cover_preview() {
         let mut game = Match::new(false);
         assert!(compose(&game).cues.is_empty());
-        for (slot, spell) in Spell::KIT.into_iter().enumerate() {
+        for (slot, spell) in crate::abilities::KITS[0]
+            .map(|s| s.spell)
+            .into_iter()
+            .enumerate()
+        {
             let aim = Aim {
                 slot,
+                spell,
                 dir: P(1., 0.),
                 distance: spell.reach(),
                 target: None,
@@ -396,7 +401,10 @@ mod tests {
     #[test]
     fn all_casts_and_projectiles_have_finite_geometry_through_expiry() {
         let mut game = Match::new(false);
-        for spell in Spell::KIT
+        for spell in crate::abilities::KITS
+            .into_iter()
+            .flatten()
+            .map(|s| s.spell)
             .into_iter()
             .chain([
                 Spell::Fire,
@@ -405,7 +413,7 @@ mod tests {
                 Spell::Bolt(Source::Tower),
                 Spell::Bolt(Source::Troop),
             ])
-            .chain((0..4).map(|id| Spell::Bolt(Source::Hero(id))))
+            .chain((0..10).map(|id| Spell::Bolt(Source::Hero(id))))
         {
             for point in [P(0., 0.), P(spell.reach(), 0.)] {
                 let mut fx = Fx::new(spell, P::default(), point, 0);

@@ -69,15 +69,15 @@ footer{font-size:13px;margin-top:18px;gap:10px;flex-wrap:wrap}
 <main>
 <header>
 <div class="brand"><img class="star" src="__ICON__" alt=""><h1>星渡河谷</h1><small>MOONFORD</small></div>
-<nav><button data-key="select">回看演示</button><button data-key="y">英雄图鉴</button><button data-key="x">立绘 / 模型</button><button class="main" data-key="a">确认 / 普攻</button></nav>
+<nav><button data-key="select">回看演示</button><button data-key="y">选人 / 图鉴</button><button data-key="x">立绘 / 模型</button><button class="main" data-key="a">确认 / 普攻</button></nav>
 </header>
 <section>
-<div id="stage"><canvas id="game" width="640" height="480" tabindex="0" aria-label="星渡河谷 2v2 对战"></canvas><div id="loading" role="status">正在加载河谷…</div></div>
+<div id="stage"><canvas id="game" width="640" height="480" tabindex="0" aria-label="星渡河谷 三路 5v5 对战"></canvas><div id="loading" role="status">正在加载河谷…</div></div>
 <div id="pad"><button data-key="left">←</button><button data-key="up">↑</button><button data-key="down">↓</button><button data-key="right">→</button><button data-key="a">普攻</button><button data-key="b">返回</button></div>
 <aside>
-<small>2V2　/　90 秒</small>
+<small>5V5　/　三路推塔　/　7 分钟</small>
 <h2>星弦 · 织星术士</h2>
-<p class="description">按空格开局，随兵线摧毁敌塔。按住技能自动锁敌，用右摇杆或 R / F 调整方向，松开技能键释放。</p>
+<p class="description">按 U 选人，左右切换，空格出战。护送小兵依次拆掉一路的外塔和内塔，再摧毁敌方核心。</p>
 <div class="spells">
 <button data-key="l1"><kbd>Q</kbd><span>回月刃<span class="muted">回旋命中 · L1</span></span></button>
 <button data-key="l2"><kbd>Z</kbd><span>星潮阵<span class="muted">旋转减速 · L2</span></span></button>
@@ -86,15 +86,34 @@ footer{font-size:13px;margin-top:18px;gap:10px;flex-wrap:wrap}
 </div>
 <div class="line"><span>移动</span><kbd>W A S D</kbd><span>普攻</span><kbd>空格</kbd></div>
 <div class="line"><span>切换目标 / 立绘</span><kbd>I</kbd><span>取消</span><kbd>J</kbd></div>
-<div class="actions"><button data-key="start">暂停 P</button><button id="fullscreen">全屏</button></div>
+<div class="actions"><button data-key="start">战术地图 / 暂停 P</button><button id="fullscreen">全屏</button></div>
 </aside>
 </section>
-<footer><span>连招试试　<kbd>Z</kbd> 星潮阵　→　<kbd>C</kbd> 双星螺旋　→　<kbd>Q</kbd> 回月刃</span><span>图鉴　<kbd>U</kbd>　　回看　<kbd>O</kbd></span></footer>
+<footer><span>按住技能瞄准　<kbd>R / F</kbd> 调整方向　松开施放</span><span>图鉴　<kbd>U</kbd>　　回看　<kbd>O</kbd></span></footer>
 </main>
 <script src="./input.js"></script>
 <script>
 const field=document.getElementById("game");
 const loading=document.getElementById("loading");
+const skills=[
+ ["往返月刃","四段减速","闪身穿敌","蓄力贯穿"],
+ ["两段裂焰","护盾反震","冲撞击退","三拍嘲讽"],
+ ["附近治疗","净化队友","浪涌击退","远程减伤"],
+ ["延迟重击","种下幼苗","定身牵引","引爆幼苗"],
+ ["中心定身","阻挡飞弹","援护队友","聚拢击飞"],
+ ["放飞纸燕","收回减速","滑步加速","三路穿透"],
+ ["灯记引爆","三人连锁","普攻分裂","萤群追击"],
+ ["护盾减速","连结分盾","顺风加速","化茧免伤"],
+ ["近身落印","留下墨影","换位脱身","三击收锋"],
+ ["背击增伤","跃进落地","格挡反击","双鲤追击"]
+];
+window.moonfordRoster=(id,[hero,...labels])=>{
+ document.querySelector("aside h2").textContent=hero;
+ document.querySelectorAll(".spells button > span").forEach((box,i)=>{
+   box.firstChild.nodeValue=labels[i];
+   box.querySelector(".muted").textContent=skills[id][i]+" · "+["L1","L2","R1","R2"][i];
+ });
+};
 const pad=MoonInput.guest();
 if(pad.hosted) document.documentElement.classList.add("hosted");
 var Module = {

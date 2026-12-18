@@ -1,0 +1,13 @@
+# Ground coordinates (east, south). Each route runs from teal to vermilion.
+bounds 980 940
+well -830 800  830 -800
+core -690 710  690 -710
+top -690 710  -780 500  -780 -150  -780 -425  -700 -600  -530 -720  -115 -720  435 -720  690 -710
+mid -690 710  -510 594  -325 380  -154 180  0 0  154 -180  325 -380  510 -594  690 -710
+bot -690 710  -435 720  115 720  530 720  700 600  780 425  780 150  780 -500  690 -710
+# Per lane: outer pair followed by inner pair. Even entries belong to teal.
+towers -862 -155  -150 -802  -862 355  345 -802
+towers -260 180  260 -180  -519 485  519 -485
+towers 150 802  862 155  -345 802  862 -355
+# Two rabbit dens, two stags per side, shared river tortoise.
+camps -564 266  -217 532  -521 -188  168 431  564 -266  217 -532  521 188  -168 -431  314 269

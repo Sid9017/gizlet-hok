@@ -6,7 +6,7 @@ use std::{cell::RefCell, path::Path};
 pub fn water(p: P) -> bool {
     let along = p.dot(P(0.76, 0.65)) / 1.0001;
     let width = 66. + 7. * (along * 0.023).sin() + 3. * (along * 0.047).cos();
-    p.dot(P(0.65, -0.76)).abs() < width
+    p.dot(P(0.65, -0.76)).abs() < width && (along.abs() - 922.).abs() > 65.
 }
 
 pub struct Plant {
@@ -52,7 +52,7 @@ impl Habitat {
             next: 0.,
         }
     }
-    pub fn update(&mut self, dt: f32, time: f32, units: &[Unit; 4], army: &[Footman]) {
+    pub fn update(&mut self, dt: f32, time: f32, units: &[Unit], army: &[Footman]) {
         if dt <= 0. {
             return;
         }
@@ -213,7 +213,7 @@ impl Foliage {
             }
         }
     }
-    pub fn draw(&self, habitat: &Habitat, center: P, elapsed: f32) {
+    pub fn draw(&self, habitat: &Habitat, center: P, elapsed: f32, overview: bool) {
         let mut texels = self.texels.borrow_mut();
         for (pixel, plant) in texels.iter_mut().zip(&habitat.plants) {
             *pixel = motion(plant);
@@ -231,10 +231,11 @@ impl Foliage {
                 // Project the full height range onto the fixed 3/4 camera.
                 // Include a 40px guard for gusts and contact displacement.
                 let b = tile.bounds;
-                if b.min.x > center.0 + 360.
-                    || b.max.x < center.0 - 360.
-                    || (b.min.z - center.1) * 0.75 - b.max.y * 0.662 > 280.
-                    || (b.max.z - center.1) * 0.75 - b.min.y * 0.662 < -280.
+                if !overview
+                    && (b.min.x > center.0 + 360.
+                        || b.max.x < center.0 - 360.
+                        || (b.min.z - center.1) * 0.75 - b.max.y * 0.662 > 280.
+                        || (b.max.z - center.1) * 0.75 - b.min.y * 0.662 < -280.)
                 {
                     continue;
                 }
@@ -345,4 +346,12 @@ mod tests {
         assert!(g.habitat.ripples.is_empty());
         assert!(g.habitat.plants.iter().any(|p| p.bend.len() > 1.));
     }
+}
+
+#[test]
+fn stone_bridges_keep_feet_out_of_water() {
+    for side in [-1., 1.] {
+        assert!(!water(P(0.76, 0.65) * (side * 922.)));
+    }
+    assert!(water(P::default()));
 }
