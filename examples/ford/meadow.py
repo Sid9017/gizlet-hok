@@ -6,7 +6,7 @@ from random import Random
 import models as tools
 from mathutils import Vector as V
 
-from citadel import reserved
+from citadel import LIFT, deck, reserved, trail
 from lanes import margin
 
 
@@ -119,6 +119,14 @@ class Floodplain:
         tip = tip.lerp(cool, shadow * 0.63)
         return root, tip, shadow
 
+    def bank_soil(self, x, y, t, w):
+        root, tip, shade = self.palette(x, y, t, w)
+        margin = distance(t, w)
+        turf = root.lerp(tip, 0.14)
+        earth = tools.tint("b09a68").lerp(tools.tint("e6c89a"), fade(9, -22, margin))
+        earth = earth.lerp(tools.tint("394754"), shade * 0.87)
+        return earth.lerp(turf, fade(-11, 13, margin))
+
     def banks(self, add):
         # Short transverse sections preserve the narrow wet margin and worn
         # edge of the path without a second nearly coplanar road surface.
@@ -132,12 +140,7 @@ class Floodplain:
                 for gap in steps:
                     w = sign * (shore(t) + gap)
                     x, y, h = point(t, w, altitude(t, w))
-                    root, tip, shade = self.palette(x, y, t, w)
-                    margin = distance(t, w)
-                    turf = root.lerp(tip, 0.14)
-                    earth = tools.tint("b09a68").lerp(tools.tint("e6c89a"), fade(9, -22, margin))
-                    earth = earth.lerp(tools.tint("394754"), shade * 0.87)
-                    soil = earth.lerp(turf, fade(-11, 13, margin))
+                    soil = self.bank_soil(x, y, t, w)
                     wet = tools.tint("83aca0").lerp(tools.tint("d6c589"), fade(0, 6, gap))
                     pigment = wet.lerp(soil, fade(0.7, 12, gap))
                     row.append(m.add((x, y, h), pigment))
@@ -161,9 +164,15 @@ class Floodplain:
                         cy = iy * 210 + pitch * (b + 0.5) + rng.uniform(-2, 2)
                         t = (0.76 * cx - 0.65 * cy) / 1.0001
                         w = (0.65 * cx + 0.76 * cy) / 1.0001
-                        if reserved(cx, -cy, 14) or abs(w) < shore(t) - 11 or distance(t, w) < -29:
+                        highland = deck(cx, -cy)
+                        margin = trail(cx, cy) if highland else distance(t, w)
+                        if (
+                            (not highland and reserved(cx, -cy, 14))
+                            or abs(w) < shore(t) - 11
+                            or margin < -29
+                        ):
                             continue
-                        edge = fade(-16, 21, distance(t, w))
+                        edge = fade(-16, 21, margin)
                         start = len(m.points)
                         key = len(anchors)
                         # Tips share the direction of a prevailing gust. The three
@@ -181,7 +190,9 @@ class Floodplain:
                             u = (0.76 * x - 0.65 * y) / 1.0001
                             v = (0.65 * x + 0.76 * y) / 1.0001
                             gap = abs(v) - shore(u)
-                            dist = distance(u, v)
+                            if deck(x, -y) != highland:
+                                continue
+                            dist = trail(x, y) if highland else distance(u, v)
                             if gap < 2.1 or dist < rng.uniform(-15, 9):
                                 continue
                             if min((x - 211) ** 2 + (y - 166) ** 2, (x + 211) ** 2 + (y + 166) ** 2) < 38**2:
@@ -199,7 +210,9 @@ class Floodplain:
                             lean = h * (breeze * 0.53 - 0.34 + rng.uniform(-0.18, 0.19))
                             for _ in range(rng.randint(3, 4) if n == 10 else 3):
                                 dx, dy = rng.uniform(-3.2, 3.2), rng.uniform(-2.9, 2.9)
-                                foot = V((x + dx, y + dy, altitude(u, v) - 0.58))
+                                foot = V(
+                                    (x + dx, y + dy, (LIFT - 0.65 if highland else altitude(u, v)) - 0.58)
+                                )
                                 height = h * rng.uniform(0.61, 1.17)
                                 rise = V((lean + dx * 0.95, dy * 1.11 + 1.2, height))
                                 mid = foot + rise * 0.52 + V((1.12, 0.39, 0.412))
@@ -230,7 +243,11 @@ class Floodplain:
                                 x = cx + rng.uniform(-16, 16)
                                 y = cy + rng.uniform(-14, 14)
                                 u, v = (0.76 * x - 0.65 * y) / 1.0001, (0.65 * x + 0.76 * y) / 1.0001
-                                if distance(u, v) < -3 or abs(v) < shore(u) + 8:
+                                if deck(x, -y) != highland:
+                                    continue
+                                if (trail(x, y) if highland else distance(u, v)) < -3 or abs(v) < shore(
+                                    u
+                                ) + 8:
                                     continue
                                 if (
                                     min((x - 211) ** 2 + (y - 166) ** 2, (x + 211) ** 2 + (y + 166) ** 2)
@@ -239,7 +256,7 @@ class Floodplain:
                                     continue
                                 if self.occupied(x, y):
                                     continue
-                                foot = V((x, y, altitude(u, v) - 0.28))
+                                foot = V((x, y, (LIFT - 0.42 if highland else altitude(u, v)) - 0.28))
                                 self.flower(m, uv, key, foot, petal, rng, 1.0 - self.light(x, y) * 0.58)
                         if len(m.points) > start:
                             anchors.append((cx, -cy, 0))

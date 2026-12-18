@@ -10,6 +10,7 @@ use std::f32::consts::PI;
 const MOON: Palette = Palette(rgb(35, 13, 99), rgb(125, 86, 255), rgb(250, 245, 255));
 const TIDE: Palette = Palette(rgb(0, 55, 104), rgb(18, 206, 191), rgb(207, 255, 227));
 const ICE: Palette = Palette(rgb(15, 42, 125), rgb(34, 182, 255), rgb(227, 255, 255));
+const LAMP: Palette = Palette(rgb(82, 58, 37), rgb(248, 202, 128), rgb(255, 252, 224));
 const SUN: Palette = Palette(rgb(131, 38, 5), rgb(255, 157, 16), rgb(255, 255, 185));
 const ROSE: Palette = Palette(rgb(97, 11, 104), rgb(255, 74, 179), rgb(255, 232, 221));
 const COAL: Palette = Palette(rgb(28, 11, 32), rgb(145, 42, 24), rgb(255, 135, 22));
@@ -219,7 +220,7 @@ fn environment(b: &mut Brush<'_>, g: &Match, obscured: [bool; TOWERS]) {
         if obscured[i] {
             continue;
         }
-        let c = team_color(side(i));
+        let c = LAMP;
         let height = if crate::terrain::high_tower(i) {
             99.
         } else {
@@ -874,7 +875,7 @@ fn bolt(b: &mut Brush<'_>, fx: Fx, t: f32, source: Source) {
             9.,
             26.,
         ),
-        Source::Tower => (Form::Lantern, team_color(fx.team), 11., 87.),
+        Source::Tower => (Form::Lantern, LAMP, 11., 87.),
         Source::Troop => (Form::Spear, team_color(fx.team), 5., 14.),
     };
     let path = |u: f32| {

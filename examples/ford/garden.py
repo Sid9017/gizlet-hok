@@ -94,7 +94,7 @@ def make(base, finish, soft):
             for loop in obj.data.loops:
                 v = obj.data.vertices[loop.vertex_index].co
                 uv.data[loop.index].uv = (v.x * 0.01, v.y * 0.01)
-        if group in ("rushes", "stream") or name == "Meadow":
+        if group in ("rushes", "stream") or name in ("Meadow", "High meadow", "Earth approach"):
             colors = obj.data.color_attributes["Pigment"]
             for k, pt in enumerate(m.paint):
                 colors.data[k].color = (*(max(0.0, min(1.0, v)) for v in pt), 1.0)
@@ -213,8 +213,8 @@ def make(base, finish, soft):
                 rng.uniform(0.25, 0.39) * radius,
                 rng.uniform(14, 32),
             )
-    citadel.build(add, plain)
     outskirts(add, plain)
+    citadel.build(add, plain)
     plain.banks(add)
     pave(add, plain)
     lanterns(add)

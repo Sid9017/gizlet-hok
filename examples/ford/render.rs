@@ -444,18 +444,13 @@ impl Renderer {
             r::BeginMode3D(cam);
         }
         for t in 0..2 {
-            let color = if t == 0 {
-                rgb(156, 238, 255)
-            } else {
-                rgb(255, 143, 124)
-            };
             draw_model(
                 self.shrines[0],
                 map().core[t],
                 elevation(map().core[t]),
                 0.,
                 46.,
-                color,
+                WHITE,
             );
             draw_model(
                 self.shrines[1],
@@ -463,7 +458,7 @@ impl Renderer {
                 elevation(map().well[t]),
                 0.,
                 85.,
-                color,
+                WHITE,
             );
         }
         for (i, &pos) in map().towers.iter().enumerate() {
@@ -531,11 +526,6 @@ impl Renderer {
             let visible =
                 |p: P| (p.0 - lens.center.0).abs() < 410. && (p.1 - lens.center.1).abs() < 493.;
             for i in 0..2 {
-                let tint = if i == 0 {
-                    rgb(152, 238, 255)
-                } else {
-                    rgb(255, 158, 132)
-                };
                 if visible(map().well[i]) {
                     draw_model(
                         self.shrines[1],
@@ -543,7 +533,7 @@ impl Renderer {
                         elevation(map().well[i]),
                         0.,
                         91.,
-                        tint,
+                        WHITE,
                     );
                 }
                 if g.core[i] > 0. && visible(map().core[i]) {
@@ -562,7 +552,7 @@ impl Renderer {
                         elevation(map().core[i]),
                         g.time * 13.,
                         49.,
-                        if hidden { fade(tint, 0.42) } else { tint },
+                        if hidden { fade(WHITE, 0.42) } else { WHITE },
                     );
                     if hidden {
                         unsafe {

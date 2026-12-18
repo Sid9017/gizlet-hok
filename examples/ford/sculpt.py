@@ -48,8 +48,8 @@ def finish(m, name):
 def tower():
     tools.reset()
     m = tools.Surface()
-    wood = "9c4031"
-    slate = "293952"
+    wood = "745238"
+    slate = "3e4445"
     m.loft(
         [
             (0, 0, -0.12, 1.11, 1.11),
@@ -58,12 +58,12 @@ def tower():
             (0, 0, 0.32, 0.873, 0.873),
             (0, 0, 0.45, 0.865, 0.865),
         ],
-        ["67606a", "948472", "dac6a1", "b7a281", "e4cd96"],
+        ["514e4b", "858279", "c9bfaa", "968e7d", "bdb6a1"],
         8,
     )
     m.loft(
         [(0, 0, 0.42, 0.672, 0.672), (0, 0, 1.21, 0.62, 0.62), (0, 0, 1.34, 0.77, 0.77)],
-        [wood, "fc8a44", "e43520"],
+        ["6d706b", "a89d89", "5a4533"],
         8,
     )
     m.loft([(0, 0, 1.15, 0.527, 0.527), (0, 0, 1.92, 0.55, 0.55)], [GOLD, "ffffbb"], 8)
@@ -72,7 +72,7 @@ def tower():
         m.sweep(
             [(0.665 * cos(a), 0.665 * sin(a), z) for z in [0.41, 0.52, 1.94]],
             [0.122, 0.091, 0.094],
-            ["4c2c34", wood, "de5331"],
+            ["4e392b", wood, "a5774c"],
             6,
         )
     for offset, scale in [(1.81, 1.0), (2.265, 0.66)]:
@@ -80,10 +80,10 @@ def tower():
         for z, w, c in [
             (0, 0.88, wood),
             (0.087, 0.977, slate),
-            (0.156, 0.99, "587285"),
+            (0.156, 0.99, "737974"),
             (0.21, 0.789, slate),
-            (0.405, 0.39, "627784"),
-            (0.49, 0.31, "96abb3"),
+            (0.405, 0.39, "696f6a"),
+            (0.49, 0.31, "a2a596"),
         ]:
             row = []
             for j in range(16):
@@ -97,7 +97,7 @@ def tower():
         m.connect(rings, caps=True)
     m.loft(
         [(0, 0, 2.532, 0.221, 0.221), (0, 0, 2.747, 0.158, 0.158), (0, 0, 2.984, 0.034, 0.034)],
-        [slate, GOLD, GOLD],
+        [slate, "90806c", "bea581"],
         8,
     )
     finish(m, "Twin eaves")
@@ -160,8 +160,10 @@ if "ground" not in sys.argv:
     for name in selected or actors.NAMES:
         actors.create(actors.NAMES.index(name))
     if not selected and "roster" not in requested:
-        tower()
         guard()
+        tower()
+else:
+    tower()
 if not any(mode in sys.argv for mode in ("cast", "roster")):
     import garden
     import sanctuaries

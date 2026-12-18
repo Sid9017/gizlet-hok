@@ -13,6 +13,7 @@ pub fn water(p: P) -> bool {
 pub struct Plant {
     pub pos: P,
     pub tree: bool,
+    ground: u8,
     pub bend: P,
     pub flatten: f32,
     velocity: P,
@@ -41,6 +42,7 @@ impl Habitat {
                 Plant {
                     pos: P(x, z),
                     tree: data.next() == Some("1"),
+                    ground: (crate::terrain::elevation(P(x, z)) * 2.).round() as u8,
                     bend: P::default(),
                     flatten: 0.,
                     velocity: P::default(),
@@ -139,7 +141,8 @@ fn motion(p: &Plant) -> r::Color {
         r: encode(p.bend.0),
         g: encode(p.bend.1),
         b: (p.flatten * 255.).round() as u8,
-        a: if p.tree { 255 } else { 0 },
+        // Alpha stores the grass root elevation in half units. Trees only sway.
+        a: if p.tree { 255 } else { p.ground },
     }
 }
 
@@ -269,13 +272,35 @@ mod tests {
         assert!(field.plants.len() <= SIDE * SIDE);
         let tree = field.plants.iter().find(|p| p.tree).unwrap();
         assert_eq!(motion(tree).a, 255);
-        let grass = field.plants.iter_mut().find(|p| !p.tree).unwrap();
+        let grass = field
+            .plants
+            .iter_mut()
+            .find(|p| !p.tree && p.ground == 0)
+            .unwrap();
         let rest = motion(grass);
         assert_eq!((rest.r, rest.g, rest.b, rest.a), (128, 128, 0, 0));
         grass.bend = P(-4., 7.25);
         grass.flatten = 1.;
         let bent = motion(grass);
         assert_eq!((bent.r, bent.g, bent.b, bent.a), (112, 157, 255, 0));
+    }
+
+    #[test]
+    fn flattening_uses_the_grass_roots_on_both_raised_courts() {
+        let mut field = Habitat::new();
+        for team in 0..2 {
+            let core = crate::terrain::map().core[team];
+            let grass = field
+                .plants
+                .iter_mut()
+                .find(|p| !p.tree && (p.pos - core).len() < 200.)
+                .unwrap();
+            grass.flatten = 1.;
+            let sample = motion(grass);
+            assert!(sample.a > 0 && sample.a < 128);
+            assert_eq!(sample.a as f32 * 0.5, crate::terrain::elevation(core));
+            assert_eq!(sample.b, 255);
+        }
     }
 
     #[test]

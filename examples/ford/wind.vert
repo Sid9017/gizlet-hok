@@ -21,7 +21,8 @@ void main() {
     p.xz += flex * ((motion.xy*255. - 128.) * .25);
     if (motion.a < .5) {
         p.x += flex * (-1.1 + gust*1.37 + .60*flicker);
-        p.y *= 1. - .83*motion.z;
+        float ground = motion.a*127.5;
+        p.y = mix(p.y, ground, .83*motion.z);
         p.y -= flex * (.56 + .43*gust);
     }
     fragColor = vec4(vertexColor.rgb * (1. + flex*(.074*gust+.033*flicker)),1.);

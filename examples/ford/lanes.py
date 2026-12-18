@@ -76,7 +76,7 @@ def outskirts(add, plain):
     for side in (-1, 1):
         m = tools.Surface()
         for row in range(-6, 7):
-            # Low stone bridges with a painted vermilion rail and gilded finials.
+            # Low stone bridges with weathered timber rails and stone end posts.
             t, w = side * LAYOUT["bridge"][0][0], row * 16
             p = V((0.76 * t + 0.65 * w, -0.65 * t + 0.76 * w, 0))
             u = V((0.76, -0.65, 0))
@@ -100,12 +100,12 @@ def outskirts(add, plain):
                     m.sweep(
                         [q + V((0, 0, h)) for h in (-5, 5, 26, 30)],
                         [6, 5, 4, 2],
-                        ["4c4857", "ca4631", "e75b32", "ffbf51"],
+                        ["494844", "62442c", "916b47", "b2ac9b"],
                         7,
                     )
                     if row != 6:
                         q += V((0, 0, 18))
-                        m.sweep([q, q + axis * 48], [2.7, 2.7], "e45137", 6)
+                        m.sweep([q, q + axis * 48], [2.7, 2.7], "865d3d", 6)
         add(m, "Lane flags")
     for kind in ("well", "core", "towers", "camps"):
         for x, z in LAYOUT[kind]:
