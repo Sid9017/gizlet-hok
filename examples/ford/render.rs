@@ -1,9 +1,11 @@
 use crate::geometry::*;
 use crate::matchplay::*;
 use crate::nature::{Foliage, water};
+use crate::showcase::HEROES;
 use crate::{hud, spells};
 use r::{Camera3D, Color, Model, Texture2D, Vector2, Vector3};
 use raylib_sys as r;
+use std::cell::Cell;
 use std::path::Path;
 
 pub const CREAM: Color = rgb(255, 247, 218);
@@ -88,7 +90,9 @@ fn hero_scale(id: usize) -> f32 {
 }
 
 pub struct Renderer {
-    heroes: [Actor; 4],
+    heroes: [Actor; HEROES.len()],
+    assets: std::path::PathBuf,
+    card: Cell<Option<(usize, Texture2D)>>,
     field: [Actor; 4],
     guard: Model,
     castle: Model,
@@ -98,7 +102,7 @@ pub struct Renderer {
     edges: r::Shader,
     frost: Frost,
     pub powers: Texture2D,
-    pub icons: Texture2D,
+    magic: crate::particles::Magic,
     pub text: r::Font,
     pub numerals: r::Font,
     stage: r::RenderTexture2D,
@@ -107,11 +111,13 @@ pub struct Renderer {
     light: r::Shader,
     clock: i32,
     stream: Model,
-    canopy: Foliage,
-    grass: Foliage,
+    foliage: Foliage,
 }
 
 fn shader(program: &str) -> r::Shader {
+    shader_pair(None, program)
+}
+fn shader_pair(vertex: Option<&str>, program: &str) -> r::Shader {
     let shader = if unsafe { r::rlGetVersion() } == r::rlGlVersion::RL_OPENGL_ES_30 as i32 {
         "#version 300 es\nprecision highp float;\n#define SAMPLE texture\n#define OUTPUT finalColor\nin vec4 fragColor;\nin vec2 fragTexCoord;\nout vec4 finalColor;\n"
     } else if cfg!(any(feature = "gizlet-os", target_os = "emscripten")) {
@@ -120,7 +126,23 @@ fn shader(program: &str) -> r::Shader {
         "#version 330\n#define SAMPLE texture\n#define OUTPUT finalColor\nin vec4 fragColor;\nin vec2 fragTexCoord;\nout vec4 finalColor;\n"
     };
     let fragment = std::ffi::CString::new(format!("{shader}{}", program)).unwrap();
-    unsafe { r::LoadShaderFromMemory(std::ptr::null(), fragment.as_ptr()) }
+    let vertex = vertex.map(|source| {
+        let prefix = shader.split("#define OUTPUT").next().unwrap();
+        let source = if prefix.contains("texture2D") {
+            source
+                .replace("\nin ", "\nattribute ")
+                .replace("\nout ", "\nvarying ")
+        } else {
+            source.to_owned()
+        };
+        std::ffi::CString::new(format!("{prefix}{source}")).unwrap()
+    });
+    unsafe {
+        r::LoadShaderFromMemory(
+            vertex.as_ref().map_or(std::ptr::null(), |s| s.as_ptr()),
+            fragment.as_ptr(),
+        )
+    }
 }
 
 // Read only the scene attachment. Compositing the glass on the separate
@@ -223,6 +245,15 @@ impl Renderer {
         let edges = shader(include_str!("edges.glsl"));
         let scene = unsafe { r::LoadRenderTexture(640, 480) };
         let terrain = shader(include_str!("terrain.glsl"));
+        let wind = shader_pair(
+            Some(include_str!("wind.vert")),
+            include_str!("terrain.glsl"),
+        );
+        assert_ne!(
+            wind.id,
+            unsafe { r::rlGetShaderIdDefault() },
+            "wind shader failed"
+        );
         let light = shader(include_str!("water.glsl"));
         let stream = load_model(&root.join("stream.glb"));
         let land = load_model(&root.join("valley.glb"));
@@ -250,23 +281,29 @@ impl Renderer {
             edges,
             frost: Frost::new(),
             scene,
-            field: ["lilac", "ember", "tide", "fern"]
-                .map(|s| Actor::load(&root.join(format!("{s}-field.glb")))),
-            heroes: ["lilac", "ember", "tide", "fern"]
-                .map(|s| Actor::load(&root.join(format!("{s}.glb")))),
+            field: std::array::from_fn(|i| {
+                Actor::load(&root.join(format!("{}-field.glb", HEROES[i].asset)))
+            }),
+            heroes: std::array::from_fn(|i| {
+                Actor::load(&root.join(format!("{}.glb", HEROES[i].asset)))
+            }),
+            assets: root.to_owned(),
+            card: Cell::new(None),
             guard: load_model(&root.join("guard.glb")),
             castle: load_model(&root.join("tower.glb")),
             land,
             portraits: unsafe { r::LoadRenderTexture(512, 512) },
-            powers: spells::seals(&root.join("abilities.png")),
-            icons: spells::light_atlas(),
+            powers: load_texture(&root.join("abilities.png")),
+            magic: crate::particles::Magic::load(
+                &root.join("magic"),
+                shader("void main(){ OUTPUT=fragColor; }"),
+            ),
             stage,
             terrain,
             shade: unsafe { r::GetShaderLocation(terrain, c"elapsed".as_ptr()) },
             light,
             stream,
-            canopy: Foliage::load(&root.join("boughs.glb")),
-            grass: Foliage::load(&root.join("rushes.glb")),
+            foliage: Foliage::load(root, wind),
             clock: unsafe { r::GetShaderLocation(light, c"elapsed".as_ptr()) },
             numerals: font(
                 "inter.ttf",
@@ -303,15 +340,17 @@ impl Renderer {
                     y: 1.,
                     z: 0.,
                 },
-                fovy: 3.24,
+                fovy: 5.20,
                 projection: r::CameraProjection::CAMERA_ORTHOGRAPHIC as i32,
             };
             for (i, hero) in self.heroes.iter().enumerate() {
-                let x = if i % 2 == 0 { -0.81 } else { 0.81 };
-                let y = if i < 2 { 0.81 } else { -0.81 };
-                r::BeginScissorMode((i % 2) as i32 * 256, (i / 2) as i32 * 256, 256, 256);
+                let col = (i % 4) as i32;
+                let row = (i / 4) as i32;
+                let x = (col as f32 - 1.5) * 1.3;
+                let y = (1.5 - row as f32) * 1.3;
+                r::BeginScissorMode(col * 128, row * 128, 128, 128);
                 r::BeginMode3D(view);
-                hero.draw_at(P(x, 0.), y - 1.385, -8., 0.9, 1., WHITE);
+                hero.draw_at(P(x, 0.), y - 1.66, 11.77, 1., 0., WHITE);
                 r::EndMode3D();
                 r::EndScissorMode();
             }
@@ -348,16 +387,8 @@ impl Renderer {
             r::EndShaderMode();
         }
     }
-    pub fn draw(&self, g: &Match, keyboard: bool, bare: bool) {
-        let impulse = 0.105 - g.shake;
-        let shake = P((impulse * 104. + 1.8).sin(), (impulse * 91.).cos() * 0.64) * (g.shake * 32.);
-        let lens = Lens {
-            center: g.camera + shake,
-        };
-        let cam = lens.camera();
+    fn landscape(&self, g: &Match, cam: Camera3D, center: P) {
         unsafe {
-            r::BeginTextureMode(self.scene);
-            r::ClearBackground(INK);
             r::BeginMode3D(cam);
             r::SetShaderValue(
                 self.light,
@@ -373,16 +404,26 @@ impl Renderer {
             );
             draw_model(self.land, P::default(), 0., 0., 1., WHITE);
             draw_model(self.stream, P::default(), 0., 0., 1., WHITE);
-            self.canopy.draw(&g.habitat);
-            self.grass.draw(&g.habitat);
+            self.foliage.draw(&g.habitat, center, g.time);
             r::EndMode3D();
         }
+    }
+
+    pub fn draw(&self, g: &Match, keyboard: bool, bare: bool) {
+        let impulse = 0.105 - g.shake;
+        let shake = P((impulse * 104. + 1.8).sin(), (impulse * 91.).cos() * 0.64) * (g.shake * 32.);
+        let lens = Lens {
+            center: g.camera + shake,
+        };
+        let cam = lens.camera();
+        unsafe {
+            r::BeginTextureMode(self.scene);
+            r::ClearBackground(INK);
+        }
+        self.landscape(g, cam, lens.center);
         if !bare && g.gallery {
             self.gallery(g);
         } else if !bare {
-            self.water(g, &lens);
-            self.ground(g, &lens);
-            spells::floor(self, g, &lens);
             unsafe {
                 r::BeginMode3D(cam);
             }
@@ -457,33 +498,10 @@ impl Renderer {
                     tint,
                 );
             }
+            self.magic.draw(|brush| spells::battle(brush, g, obscures));
             unsafe {
                 r::EndMode3D();
             }
-            for (i, site) in SITES.iter().enumerate() {
-                if g.tower[i] > 0. && !obscures[i] {
-                    self.crystal(lens.at(*site) - P(0., 54.), i, g.time);
-                }
-            }
-            for w in &g.habitat.ripples {
-                let at = lens.at(w.at);
-                let f = w.age / 0.65;
-                if f < 0.5 {
-                    for j in 0..5 {
-                        let ray = polar(j as f32 * 2.4 + w.at.0);
-                        let p = at + flat(ray * (10. + f * 35.) - w.axis * (f * 38.)) * w.size
-                            - P(0., w.size * f * (119. - 239. * f));
-                        self.patch(
-                            4,
-                            p,
-                            P(4., 7.) * ((1. - 2. * f) * w.size),
-                            ray.0 * 32.,
-                            fade(CREAM, 0.88),
-                        );
-                    }
-                }
-            }
-            spells::above(self, g, &lens);
         }
         if !bare {
             self.petals(g.time + g.inspect_time);
@@ -536,20 +554,66 @@ impl Renderer {
         }
     }
 
+    // Keep only the current full-resolution illustration resident on the handheld.
+    fn illustration(&self, id: usize) -> Texture2D {
+        if let Some((saved, texture)) = self.card.get() {
+            if saved == id {
+                return texture;
+            }
+            unsafe {
+                r::UnloadTexture(texture);
+            }
+            self.card.set(None);
+        }
+        let texture = load_texture(&self.assets.join(format!("{}.png", HEROES[id].asset)));
+        self.card.set(Some((id, texture)));
+        texture
+    }
+
     fn gallery(&self, g: &Match) {
-        fill(P(0., 0.), 640., 480., fade(rgb(17, 50, 51), 0.39));
+        fill(P(0., 0.), 640., 480., fade(rgb(11, 30, 44), 0.62));
         let i = g.chosen;
-        let light = [LILAC, RED, BLUE, GOLD][i];
-        self.bloom(P(308., 222.), 264., fade(light, 0.26));
+        let [red, green, blue] = HEROES[i].tint;
+        // Keep the longest weapon inside the 370px gap between panels, even
+        // at full extension. Use the same foot anchor for art and mesh.
+        let scale = HEROES[i].scale();
+        let center = P(301., 235. + (1. - scale) * 194.);
+        let side = 480. * scale;
+        unsafe {
+            r::DrawRectangleGradientV(
+                0,
+                0,
+                640,
+                480,
+                fade(rgb(red, green, blue), 0.24),
+                fade(INK, 0.36),
+            );
+        }
+        if g.illustration {
+            let tex = self.illustration(i);
+            unsafe {
+                r::DrawTexturePro(
+                    tex,
+                    rect(0., 0., tex.width as f32, tex.height as f32),
+                    rect(center.0, center.1, side, side),
+                    v(P(side * 0.5, side * 0.5)),
+                    0.,
+                    WHITE,
+                );
+            }
+            return;
+        }
+
+        // Match the orthographic camera and first pose in actors.py.
         let view = Camera3D {
             position: Vector3 {
                 x: 0.,
-                y: 1.68,
-                z: 7.,
+                y: 1.20 * scale + 0.56,
+                z: 7.15,
             },
             target: Vector3 {
                 x: 0.,
-                y: 1.126,
+                y: 1.20 * scale,
                 z: 0.,
             },
             up: Vector3 {
@@ -560,60 +624,25 @@ impl Renderer {
             fovy: 2.96,
             projection: r::CameraProjection::CAMERA_ORTHOGRAPHIC as i32,
         };
-        self.shadow(P(308., 407.), 99.);
-        self.patch(1, P(308., 407.), P(226., 49.), 0., fade(CREAM, 0.54));
         let frame = if g.pose > 0. {
             49. + (1. - g.pose) * 11.9
         } else {
-            1. + (g.inspect_time * 20.) % 30.
+            (g.inspect_time * 20.) % 30.
         };
+        let world = view.fovy / 480.;
         unsafe {
             r::BeginMode3D(view);
         }
-        self.heroes[i].draw(
-            P(-0.117, 0.),
-            -9. + g.yaw + 10. * (g.inspect_time * 1.33).sin(),
-            1.,
+        self.heroes[i].draw_at(
+            P((center.0 - 320.) * world, 0.),
+            (240. - center.1) * world,
+            11.77 + g.yaw,
+            scale,
             frame,
             WHITE,
         );
         unsafe {
             r::EndMode3D();
-        }
-    }
-    fn water(&self, g: &Match, lens: &Lens) {
-        for lamp in [P(-249., 12.), P(65., -224.), P(268., 50.), P(-117., 264.)] {
-            let p = lens.at(lamp) - P(0., 26.);
-            self.bloom(p, 29., fade(rgb(255, 155, 55), 0.47));
-            self.star(p, 13. + (g.time * 3.).sin() * 1.3, GOLD);
-        }
-        for i in 0..22 {
-            let phase = i as f32 * 13.871;
-            let t = g.time * 0.8 + phase;
-            let p = P(phase.cos(), phase.sin()) * (41. + 28. * (3. * phase).sin())
-                + P(0.76, 0.64) * ((i * 127 % 690) as f32 - 345.);
-            let opacity = (t * 2.5).cos().max(0.);
-            if opacity > 0.07 {
-                self.star(
-                    lens.at(p + P(t.sin() * 3., t.cos())),
-                    1.5 + opacity * 4.8,
-                    fade(rgb(190, 241, 255), opacity * 0.91),
-                );
-            }
-        }
-        for w in &g.habitat.ripples {
-            let f = w.age / 0.65;
-            let p = lens.at(w.at);
-            self.halo(
-                p,
-                w.size * (10. + 28. * f),
-                fade(rgb(213, 255, 249), 0.95 * (1. - f)),
-            );
-            self.halo(
-                p,
-                w.size * (7. + 19. * f),
-                fade(rgb(221, 255, 252), 0.59 * (1. - f)),
-            );
         }
     }
 
@@ -626,82 +655,74 @@ impl Renderer {
                 (f * 161. + t * 17. + 12. * (f + t * 1.95).cos()).rem_euclid(516.) - 18.,
             );
             let w = if i % 6 == 0 { 8. } else { 4.6 };
-            self.patch(
-                4,
-                p,
-                P(w, 1. + w * 0.5 * (t * 2.8 + f).cos().abs()),
-                f * 34. + t * 86.,
-                fade(rgb(255, 202, 209), 0.85),
-            );
-        }
-    }
-    fn ground(&self, g: &Match, lens: &Lens) {
-        for (i, base) in SITES.iter().enumerate() {
-            let p = lens.at(*base);
-            self.shadow(p, 36.);
-            self.halo(p, 32., fade(team(i), 0.86));
-        }
-        for m in &g.army {
-            self.shadow(lens.at(m.pos), 10.);
-        }
-        for (id, u) in g.units.iter().enumerate() {
-            if u.hp <= 0. {
-                continue;
-            }
-            let p = lens.at(u.pos);
-            self.shadow(p, 20.);
-            self.halo(p, 17., fade(team(side(id)), 0.93));
-            if id == 0 {
-                self.halo(p, 20., fade(BLUE, 0.98));
-                self.star(p + P(0., 14.4), 10., WHITE);
+            let a = polar(f * 1.31 + t * 1.54);
+            let spread = a * w * 0.52;
+            let wing = normal(a) * w * (0.18 + 0.17 * (t * 2.8 + f).cos().abs());
+            unsafe {
+                r::DrawTriangle(
+                    v(p - spread),
+                    v(p + wing),
+                    v(p + spread),
+                    fade(rgb(255, 199, 213), 0.86),
+                );
+                r::DrawTriangle(
+                    v(p - spread),
+                    v(p + spread),
+                    v(p - wing),
+                    fade(rgb(255, 228, 221), 0.9),
+                );
             }
         }
-    }
-
-    fn crystal(&self, at: P, side: usize, t: f32) {
-        let c = team(side);
-        let p = at - P(0., 5. + 1.6 * (t * 2.5).sin());
-        self.bloom(p, 24., fade(c, 0.65));
-        self.disc(p, 7., c);
-        self.star(p, 14., WHITE);
     }
     // Check the animated vertices from the same GLBs and animation frames
     // used in combat. Catch changes to poses that outgrow collision discs.
     #[cfg(target_os = "macos")]
     pub fn inspect_clearance(&self) {
         for (id, actor) in self.field.iter().enumerate() {
-            let mut radius = 0.0_f32;
-            for frame in 0..=153 {
-                unsafe {
-                    r::BeginTextureMode(self.stage);
-                    r::BeginMode3D(
-                        Lens {
-                            center: P::default(),
-                        }
-                        .camera(),
-                    );
-                    actor.draw(P::default(), 0., 1., frame as f32 / 2.5, WHITE);
-                    r::EndMode3D();
-                    r::EndTextureMode();
-                    for index in 0..actor.model.meshCount {
-                        let mesh = *actor.model.meshes.add(index as usize);
-                        let vertices = std::slice::from_raw_parts(
-                            mesh.animVertices,
-                            mesh.vertexCount as usize * 3,
-                        );
-                        for p in vertices.as_chunks::<3>().0 {
-                            radius = radius.max(p[0].hypot(p[2]));
-                        }
-                    }
-                }
-            }
-            let extent = radius * hero_scale(id);
+            let extent = self.animated_radius(actor) * hero_scale(id);
             println!("Hero {id} animated radius {extent}");
             assert!(
                 extent > 0. && extent <= crate::terrain::HERO,
                 "hero {id} exceeds collision radius"
             );
         }
+        for (actor, hero) in self.heroes.iter().zip(&HEROES) {
+            let radius = self.animated_radius(actor);
+            assert!(
+                radius > 0. && radius <= hero.radius,
+                "{} extends {radius} in the gallery",
+                hero.asset
+            );
+        }
+    }
+    #[cfg(target_os = "macos")]
+    fn animated_radius(&self, actor: &Actor) -> f32 {
+        let mut radius = 0.0_f32;
+        for frame in 0..=153 {
+            unsafe {
+                r::BeginTextureMode(self.stage);
+                r::BeginMode3D(
+                    Lens {
+                        center: P::default(),
+                    }
+                    .camera(),
+                );
+                actor.draw(P::default(), 0., 1., frame as f32 / 2.5, WHITE);
+                r::EndMode3D();
+                r::EndTextureMode();
+                for index in 0..actor.model.meshCount {
+                    let mesh = *actor.model.meshes.add(index as usize);
+                    let vertices = std::slice::from_raw_parts(
+                        mesh.animVertices,
+                        mesh.vertexCount as usize * 3,
+                    );
+                    for p in vertices.as_chunks::<3>().0 {
+                        radius = radius.max(p[0].hypot(p[2]));
+                    }
+                }
+            }
+        }
+        radius
     }
     #[cfg(target_os = "macos")]
     pub fn icon_export(&self, path: &Path) {
@@ -710,7 +731,7 @@ impl Renderer {
             r::BeginTextureMode(dst);
             r::ClearBackground(rgb(30, 103, 110));
             self.disc(P(256., 260.), 229., rgb(255, 218, 129));
-            self.bloom(P(191., 133.), 198., CREAM);
+            r::DrawCircleGradient(v(P(191., 133.)), 198., CREAM, fade(CREAM, 0.));
             r::BeginMode3D(Camera3D {
                 position: Vector3 {
                     x: 0.,
@@ -719,7 +740,7 @@ impl Renderer {
                 },
                 target: Vector3 {
                     x: 0.,
-                    y: 1.48,
+                    y: 1.64,
                     z: 0.,
                 },
                 up: Vector3 {
@@ -730,7 +751,7 @@ impl Renderer {
                 fovy: 1.82,
                 projection: r::CameraProjection::CAMERA_ORTHOGRAPHIC as i32,
             });
-            self.heroes[0].draw(P(0., 0.), -12., 1., 2., WHITE);
+            self.heroes[0].draw(P(0., 0.), 11.77, 1., 0., WHITE);
             r::EndMode3D();
             r::EndTextureMode();
             let mut image = r::LoadImageFromTexture(dst.texture);
@@ -740,6 +761,35 @@ impl Renderer {
             r::UnloadRenderTexture(dst);
         }
     }
+    // Re-render the real geometry before the handheld resolution pass.
+    #[cfg(target_os = "macos")]
+    pub fn scenery_export(&self, g: &Match, dir: &Path) {
+        unsafe {
+            let dst = r::LoadRenderTexture(1600, 1200);
+            for (name, center, height) in [
+                ("valley", P::default(), 480.),
+                ("meadow", P(-129., 80.), 154.),
+                ("shrine", P(16., -182.), 201.),
+                ("shallows", P(135., 53.), 173.),
+            ] {
+                let mut cam = Lens { center }.camera();
+                cam.fovy = height;
+                r::BeginTextureMode(dst);
+                r::ClearBackground(INK);
+                self.landscape(g, cam, center);
+                r::EndTextureMode();
+                let mut image = r::LoadImageFromTexture(dst.texture);
+                r::ImageFlipVertical(&mut image);
+                assert!(r::ExportImage(
+                    image,
+                    filename(&dir.join(format!("{name}.png"))).as_ptr()
+                ));
+                r::UnloadImage(image);
+            }
+            r::UnloadRenderTexture(dst);
+        }
+    }
+
     #[cfg(target_os = "macos")]
     pub fn capture(&self, path: &Path) {
         unsafe {
@@ -759,9 +809,10 @@ impl Drop for Renderer {
             r::UnloadShader(self.edges);
             r::UnloadRenderTexture(self.scene);
             r::UnloadRenderTexture(self.portraits);
-            for tex in [self.icons, self.powers] {
-                r::UnloadTexture(tex);
+            if let Some((_, card)) = self.card.take() {
+                r::UnloadTexture(card);
             }
+            r::UnloadTexture(self.powers);
             r::UnloadFont(self.text);
             r::UnloadFont(self.numerals);
             r::UnloadRenderTexture(self.stage);

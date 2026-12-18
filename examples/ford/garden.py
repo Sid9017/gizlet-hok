@@ -6,16 +6,56 @@ from random import Random
 
 import bpy
 import models as tools
+from crossing import LAMPS, gate, lanterns, pave
 from mathutils import Vector as V
+from meadow import Floodplain, point, shore
 
 
-# Positive Z points down the screen in the runtime.
-def point(t, w, h):
-    return (0.76 * t + 0.65 * w, 0.76 * w - 0.65 * t, h)
-
-
-def shore(t):
-    return 66 + 7 * sin(t * 0.023) + 3 * cos(0.047 * t)
+def compose(groups):
+    """Make the saved Blender scene open at the same angle as the game."""
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.render.resolution_x = 1600
+    scene.render.resolution_y = 1200
+    scene.render.resolution_percentage = 100
+    scene.view_settings.view_transform = "Raw"
+    scene.display.shading.light = "FLAT"
+    scene.display.shading.color_type = "VERTEX"
+    lens = bpy.data.cameras.new("River crossing")
+    camera = bpy.data.objects.new("Moonford camera", lens)
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    camera.location = (0, -529.15, 600)
+    camera.rotation_euler = (-camera.location).to_track_quat("-Z", "Y").to_euler()
+    lens.type = "ORTHO"
+    lens.ortho_scale = 640
+    lens.clip_end = 2400
+    for space in bpy.context.screen.areas:
+        if space.type == "VIEW_3D":
+            pane = space.spaces.active
+            pane.shading.light = "FLAT"
+            pane.shading.color_type = "VERTEX"
+            pane.overlay.show_overlays = False
+            pane.clip_end = 3000
+            pane.camera = camera
+            pane.region_3d.view_location = (0, 0, 0)
+            pane.region_3d.view_distance = 545
+            pane.region_3d.view_rotation = camera.rotation_euler.to_quaternion()
+            pane.region_3d.view_perspective = "ORTHO"
+    for group, title in [
+        ("valley", "Banks and paving"),
+        ("stream", "Channel"),
+        ("boughs", "Orchard"),
+        ("rushes", "Meadow tiles"),
+    ]:
+        layer = bpy.data.collections.new(title)
+        scene.collection.children.link(layer)
+        for ob in groups[group]:
+            layer.objects.link(ob)
+            for original in list(ob.users_collection):
+                if original != layer:
+                    original.objects.unlink(ob)
+    bpy.context.view_layer.update()
 
 
 def make(base, finish, soft):
@@ -45,22 +85,40 @@ def make(base, finish, soft):
         )
     ]
 
-    def add(m, name, group="valley", anchor=None, weights=None):
-        if name in ("Riverbed", "Running water", "Meadow", "Silt path"):
+    plain = Floodplain(sites, LAMPS)
+
+    def add(m, name, group="valley", anchor=None, weights=None, motion=None):
+        if name in ("Riverbed", "Running water", "Meadow", "Lily rafts"):
             m.upward.update(range(len(m.points)))
-        if group == "valley" and name not in ("Meadow", "Silt path", "Riverbed", "Ford pebble"):
+        if group == "valley" and name not in (
+            "Meadow",
+            "Lane flags",
+            "Riverbed",
+            "Ford pebble",
+            "Lily rafts",
+        ):
             for v in m.points:
                 assert inside(v) or abs(v.x) > 284 or abs(v.y) > 212, (name, tuple(v))
         obj = finish(m, name)
+        if group == "boughs":
+            colors = obj.data.color_attributes["Pigment"]
+            for k in m.sprays:
+                a = V(colors.data[k].color[:3]).lerp(m.paint[k], 0.68)
+                colors.data[k].color = (*(min(1.0, c) for c in a), 1.0)
         if group == "valley":
             uv = obj.data.uv_layers.new(name="Stone and earth")
             for loop in obj.data.loops:
                 v = obj.data.vertices[loop.vertex_index].co
                 uv.data[loop.index].uv = (v.x * 0.01, v.y * 0.01)
-        if group == "rushes":
+        if group in ("rushes", "stream") or name == "Meadow":
             colors = obj.data.color_attributes["Pigment"]
             for k, pt in enumerate(m.paint):
-                colors.data[k].color = (*(max(0.0, min(1.0, v * rng.uniform(0.92, 1.0))) for v in pt), 1.0)
+                colors.data[k].color = (*(max(0.0, min(1.0, v)) for v in pt), 1.0)
+        if motion is not None:
+            assert len(motion) == len(m.points)
+            attr = obj.data.uv_layers.new(name="Motion")
+            for loop in obj.data.loops:
+                attr.data[loop.index].uv = motion[loop.vertex_index]
         objects.setdefault(group, []).append(obj)
         if anchor is not None:
             mesh = obj.data
@@ -71,66 +129,12 @@ def make(base, finish, soft):
             anchors.append(anchor)
         return obj
 
-    def color(code):
-        return tools.tint(code)
-
-    def shade(t, w):
-        x, y, _ = point(t, w, 0)
-        sh = 1.0
-        for _, tx, tz, s in sites:
-            d = ((x - tx - 18) ** 2 + (y + tz + 14) ** 2) / (65 * s) ** 2
-            sh = min(sh, 0.64 + max(0.0, d) * 0.36)
-        return min(1.0, sh) * (0.977 + 0.042 * sin(t * 0.083 + w * 0.03) + 0.036 * cos(w * 0.05 - t * 0.02))
-
-    # A broad, shallow channel and dry banks share the exact shoreline.
-    for sign in [-1, 1]:
-        m = tools.Surface()
-        rows = []
-        for j in range(49):
-            t = (j - 24) * 29.0
-            row = []
-            for n, offset in enumerate([0, 6, 13, 23, 40, 61, 87, 120, 164, 223, 321, 440, 650]):
-                w = sign * (shore(t) + offset)
-                lane = abs(t - 10 * sin(w * 0.034))
-                grass = color("509c4c" if lane < 143 else "207551")
-                if n < 3:
-                    grass = color(["9a9980", "d5ca73", "a6c848"][n])
-                elif n % 3 == 1:
-                    grass = grass.lerp(color("c2d338"), 0.32)
-                mix = min(1, max(0, (lane - 51.0) / 46))
-                h = min(1.0, offset / 15) * mix * (1.5 + 1.2 * sin(t * 0.072 + w * 0.013))
-                row.append(m.add(point(t, w, h - 0.95), color("d0a765").lerp(grass, mix) * shade(t, w)))
-            rows.append(row)
-        m.connect(rows, closed=False)
-        add(m, "Meadow")
-        # Independently sculpt the road with warm irregular worn edges.
-        m = tools.Surface()
-        rows = []
-        for j in range(31):
-            offset = j * 21.0
-            center = 10 * sin(0.034 * (offset + 68) * sign)
-            width = 56.0 + 6 * sin(offset * 0.062)
-            row = []
-            for f, c in [
-                (-1.0, "c9b069"),
-                (-0.88, "e1bd73"),
-                (-0.69, "f3c78a"),
-                (-0.14, "f4ce92"),
-                (0.3, "f6d18b"),
-                (0.82, "e9bc74"),
-                (1.0, "c9ae66"),
-            ]:
-                t = center + width * f
-                w = sign * (shore(t) + offset)
-                row.append(m.add(point(t, w, -0.27 + 0.22 * (1 - f * f)), color(c) * shade(t, w)))
-            rows.append(row)
-        m.connect(rows, closed=False)
-        add(m, "Silt path")
+    # Draw the shallow water above a separate riverbed.
     for river in [False, True]:
         m = tools.Surface()
         rows = []
-        for j in range(97):
-            t = (j - 48) * 14.0
+        for j in range(169):
+            t = (j - 84) * 8.0
             width = shore(t) + 1.0
             row = []
             for edge, c in [
@@ -146,8 +150,13 @@ def make(base, finish, soft):
                 (1.0, "9cdbac"),
             ]:
                 w = width * edge
-                h = -0.4 if river else -6 + 5 * edge**2
-                row.append(m.add(point(t, w, h), color(c) * shade(t, w) if river else "347474"))
+                h = -0.39 if river else -6 + 5 * edge**2
+                row.append(
+                    m.add(
+                        point(t, w, h),
+                        tools.tint(c) * (1.0 - 0.55 * plain.light(*point(t, w)[:2])) if river else "347474",
+                    )
+                )
             rows.append(row)
         m.connect(rows, closed=False)
         obj = add(m, "Running water" if river else "Riverbed", "stream" if river else "valley")
@@ -155,30 +164,60 @@ def make(base, finish, soft):
             uv = obj.data.uv_layers.new(name="Flow")
             for loop in obj.data.loops:
                 k = loop.vertex_index
-                uv.data[loop.index].uv = (k // 10 / 96, 1 - k % 10 / 9)
+                uv.data[loop.index].uv = (k // 10 / 168, 1 - k % 10 / 9)
 
     def crag(x, y, w, h, back=False):
         m = tools.Surface()
         rows = []
-        n = 7
+        n = 9
+        phase = rng.random() * tau
         scale = [rng.uniform(0.82, 1.14) for _ in range(n)]
         for f, rad, c in [
-            (-0.3, 0.96, "455551"),
-            (0.26, 1.0, "69786a"),
-            (0.65, 0.83, "767d66"),
-            (0.77, 0.77, "6c9f46"),
-            (1.0, 0.43, "99bf59"),
+            (-0.3, 0.96, "283e51"),
+            (0.29, 1.0, "485869"),
+            (0.34, 0.91, "394a5d"),
+            (0.43, 0.97, "657575"),
+            (0.73, 0.92, "818c81"),
+            (0.81, 0.86, "4c8a57"),
+            (0.91, 0.78, "7fb956"),
+            (1.0, 0.49, "aacb65"),
         ]:
             row = []
             for i in range(n):
-                a = i * tau / n
+                a = phase + i * tau / n
                 r = w * rad * scale[i]
                 row.append(
-                    m.add((x + r * cos(a), y + 0.79 * r * sin(a), h * f * (0.94 + 0.08 * cos(3 * a))), c)
+                    m.add(
+                        (x + r * cos(a), y + 0.79 * r * sin(a), h * f * (0.97 + 0.085 * cos(3 * a))),
+                        tools.tint(c) * (0.93 + 0.08 * sin(a * 3.8)),
+                    )
                 )
             rows.append(row)
         m.connect(rows, caps=True)
         if all(inside(v) or abs(v.x) > 284 or abs(v.y) > 212 for v in m.points):
+            # Keep a level plinth under the shrine posts and stone lamps.
+            if any(
+                ((x - a) / (w * 1.10 + 9)) ** 2 + ((y - b) / (w * 0.88 + 9)) ** 2 < 1
+                for a, b in (*LAMPS, (-36, 192), (36, 206))
+            ):
+                return
+            plain.reserve(x, y, w * 0.95)
+            # Uneven turf along the upper lip interrupts the stone courses.
+            moss = Random(int(51 * x + 157 * y))
+            for _ in range(int(w * 0.74)):
+                a = moss.uniform(0, tau)
+                rx = moss.uniform(0.28, 0.71) * w
+                q = V((x + rx * cos(a), y + rx * 0.79 * sin(a), h * 0.87))
+                for k in range(3):
+                    tip = q + V(
+                        (moss.uniform(-4.0, 3.0), moss.uniform(-2.0, 2.0), h * 0.11 + moss.uniform(2, 7))
+                    )
+                    p = len(m.points)
+                    m.add(q - V((1.1, 0, 0)), "4c7e50")
+                    m.add(q + V((1.1, 0, 0)), "83b252")
+                    m.add(tip, moss.choice(["c9de75", "aed45d", "8bb454"]))
+                    m.faces.append((p, p + 1, p + 2))
+            plain.shadow(x + 5, y - 5, w * 1.4, w * 1.1, 0.65)
             add(m, "Mossy outcrop" if back else "Shore wall")
 
     for line in profiles:
@@ -188,7 +227,7 @@ def make(base, finish, soft):
             normal = V((-axis.y, axis.x, 0.0))
             if normal.dot(mid - a) < 0:
                 normal = -normal
-            count = max(1, round((b - a).length / 49))
+            count = max(1, round((b - a).length / 38))
             for j in range(count):
                 center = a.lerp(b, (j + 0.5) / count)
                 if abs(center.x) > 360 or abs(center.y) > 355:
@@ -196,48 +235,13 @@ def make(base, finish, soft):
                 w = rng.uniform(14, 27)
                 q = center + normal * (w * 1.165) + axis * rng.uniform(-9, 9)
                 if rng.random() > 0.24:
-                    crag(q.x, q.y, w, rng.uniform(9, 29))
+                    crag(q.x, q.y, w, rng.uniform(13, 35))
                 if j % 3 == 0:
                     q = center + normal * 68
-                    crag(q.x, q.y, 43, rng.uniform(24, 52), True)
-    # Stone lamps and hand-shaped posts, rails, roof ridges.
-    for x, y in [(-249, -12), (65, 224), (268, -50), (-117, -264)]:
-        m = tools.Surface()
-        m.loft(
-            [
-                (x, y, h, w, w)
-                for h, w in [
-                    (-2, 13),
-                    (6, 13),
-                    (8, 8),
-                    (26, 6),
-                    (28, 11),
-                    (32, 11),
-                    (33, 8),
-                    (45, 8),
-                    (46, 15),
-                    (49, 15),
-                    (56, 4),
-                    (61, 2),
-                ]
-            ],
-            [
-                "526460",
-                "9b9881",
-                "baa879",
-                "aca183",
-                "c9bd96",
-                "72675e",
-                "ffb54d",
-                "fff3ab",
-                "535868",
-                "758482",
-                "a9ad95",
-                "dad2a2",
-            ],
-            6,
-        )
-        add(m, "Stone lantern")
+                    crag(q.x, q.y, 43, rng.uniform(31, 59), True)
+    plain.banks(add)
+    pave(add, plain)
+    lanterns(add)
     for x, y, angle in [(-269, -17, -0.65), (264, 41, -0.72), (-64, -234, 0.66)]:
         m = tools.Surface()
         u = V((cos(angle), sin(angle), 0.0))
@@ -250,22 +254,13 @@ def make(base, finish, soft):
         for h in (7, 17):
             m.sweep([beam(d, h) for d in (-39, 39)], [2.3, 2.3], "e54e2a", 5)
         add(m, "Vermilion rail")
-    m = tools.Surface()
-    for s in [-1, 1]:
-        m.loft(
-            [(s * 36, 195, h, w, w) for h, w in [(0, 8), (18, 7), (19, 7), (86, 5)]],
-            ["2f3742", "444248", "dd3726", "f75a31"],
-            8,
-        )
-    m.sweep([(-50, 195, 62), (50, 195, 62)], [5, 5], "cb3821", 6)
-    for z, c, w in [(78, "ed492d", 6), (86, "333646", 7)]:
-        m.sweep([(x, 195, z + 0.002 * x * x) for x in [-63, -40, 0, 40, 63]], [w] * 5, c, 7)
-    add(m, "Valley gate")
+    gate(add)
     # Independently rooted trees. Each branch and bloom is part of its tree
     # and follows the trunk's hinge with a height-dependent bend.
     for kind, x, z, s in sites:
         y = -z
         m = tools.Surface()
+        m.sprays = []
         m.sweep(
             [(x, y, -5), (x + 5, y - 2, 25 * s), (x - 3, y, 51 * s), (x + 5, y, 85 * s)],
             [14 * s, 10 * s, 8 * s, 3 * s],
@@ -273,15 +268,15 @@ def make(base, finish, soft):
             8,
         )
         shades = {
-            "pink": ["872e5b", "da5875", "fa8594", "ffc0b4"],
-            "green": ["163f48", "156344", "47a142", "87c44c"],
-            "gold": ["a0492d", "ca5724", "ed8526", "ffc055"],
+            "pink": ["712e54", "b74469", "fa8398", "ffc9bd"],
+            "green": ["163450", "10615c", "29965a", "9dce57"],
+            "gold": ["79414c", "b84c25", "f19029", "ffd570"],
         }[kind]
         for j in range(7):
-            a = tau * j / 6 + 0.4
+            a = tau * j / 6 + 0.4 + (x * 0.049) % tau + rng.uniform(-0.26, 0.26)
             top = j == 6
-            d = 0 if top else rng.uniform(22, 41) * s
-            center = V((x + cos(a) * d, y + sin(a) * d, s * (102 if top else rng.uniform(68, 88))))
+            d = 0 if top else rng.uniform(20, 37) * s
+            center = V((x + cos(a) * d, y + sin(a) * d, s * (98 if top else rng.uniform(62, 88))))
             if not top:
                 m.sweep(
                     [(x, y, s * 35), (x + d * 0.78 * cos(a), y + d * 0.7 * sin(a), s * 55), center],
@@ -292,33 +287,72 @@ def make(base, finish, soft):
             r = (32 if top else rng.uniform(20, 32)) * s
             rows = []
             for k, (h, w) in enumerate(
-                [(-0.68, 0.52), (-0.28, 0.94), (0.22, 1.0), (0.63, 0.72), (0.86, 0.32)]
+                [(-0.68, 0.54), (-0.28, 0.92), (0.19, 0.994), (0.61, 0.81), (0.88, 0.41)]
             ):
                 row = []
                 for i in range(11):
                     ang = tau * i / 11
-                    off = r * w * (1.0 + 0.13 * cos(ang * 4 + j) + 0.063 * sin(ang * 7 + j * 4))
+                    off = r * w * (1.0 + 0.17 * cos(ang * 4 + j) + 0.106 * sin(ang * 7 + j * 4))
                     row.append(
                         m.add(
-                            center
-                            + V((off * cos(ang), off * sin(ang), r * (h + 0.103 * sin(ang * 4 + j)))),
-                            shades[min(3, k)],
+                            center + V((off * cos(ang), off * sin(ang), r * (h + 0.103 * sin(ang * 4 + j)))),
+                            tools.tint(shades[min(3, k)]) * rng.uniform(0.8, 1.03),
                         )
                     )
                 rows.append(row)
             m.connect(rows, caps=True)
-            # Offset leaf sprays, no sphere caps or repeated dots.
-            for b in range(9):
-                ang = tau * b / 9 + j * 0.71
-                u = V((cos(ang), sin(ang), 0.0))
-                v = V((-sin(ang), cos(ang), 0.0))
-                span = r * rng.uniform(0.18, 0.35)
-                q = center + u * (r * rng.uniform(0.48, 0.94)) + V((0, 0, r * rng.uniform(0.26, 0.79)))
-                c = rng.choice([shades[2], shades[3], shades[3]])
-                first = len(m.points)
-                for dp in [-u * 0.84, -v * 0.65, u * 0.45 - v * 0.71, u, v * 0.81, V((0.0, 0.0, 0.44))]:
-                    m.add(q + dp * span, c)
-                m.faces.extend((first + i, first + (i + 1) % 5, first + 5) for i in range(5))
+            # Staggered sprays grow from the actual surface of each crown.
+            # The dark undersides meet the branch. The lighter tips break up
+            # the silhouette in front of both pale water and dark foliage.
+            petals = Random(1907 + int(x * 17 + z * 31) + j * 7)
+            for b in range(32):
+                row = petals.choice([1, 2, 2, 3, 3])
+                k = (b * 7 + j * 13) % 11
+                u = petals.random()
+                v = petals.random()
+                lo, hi = rows[row : row + 2]
+                q = (
+                    m.points[lo[k]]
+                    .lerp(m.points[lo[k - 1]], u)
+                    .lerp(m.points[hi[k]].lerp(m.points[hi[k - 1]], u), v)
+                )
+                normal = (q - center).normalized()
+                tangent = V((-normal.y, normal.x, 0.0)).normalized()
+                axis = normal.cross(tangent).normalized()
+                span = r * petals.uniform(0.11, 0.32)
+                # Five scallops on flowering cherry, sharp fans on broadleaf trees.
+                sides = 15 if kind == "pink" else 7
+                petal_color = tools.tint(shades[2]).lerp(tools.tint(shades[3]), 0.14 + 0.36 * (row - 1))
+                if kind == "pink" and row >= 2 and b % 5 == 0:
+                    petal_color = tools.tint("ffdbd5")
+                tip = petal_color * petals.uniform(1.0, 1.12)
+                heart = m.add(q + normal * span * 0.51, tip)
+                edge = []
+                for a in range(sides):
+                    theta = tau * a / sides + j * 0.85
+                    w = (0.61 if a % 3 == 0 else 1.0) if kind == "pink" else (0.82 if a % 2 else 1.0)
+                    offs = tangent * cos(theta) + axis * (sin(theta) * 0.81)
+                    edge.append(
+                        m.add(
+                            q + offs * (span * w) + normal * (0.09 * span),
+                            petal_color * petals.uniform(0.75, 1.04),
+                        )
+                    )
+                m.sprays.extend(range(heart, len(m.points)))
+                for k in range(sides):
+                    m.faces.append((heart, edge[k - 1], edge[k]))
+                if row == 1:
+                    # A few peripheral leaves beneath the denser flowers.
+                    for s in [-1, 1]:
+                        p = q + tangent * (s * span * 0.58) + normal * span * 0.6
+                        m.sweep(
+                            [q, p, p - axis * span * 0.73],
+                            [0.42, 0.362 * span, 0.12],
+                            [shades[1], shades[2], shades[2]],
+                            4,
+                            0.19,
+                        )
+
         add(
             m,
             "Blossom tree " + kind,
@@ -327,116 +361,58 @@ def make(base, finish, soft):
             [max(0.0, p.z / (116 * s)) ** 1.6 for p in m.points],
         )
 
-    # Every tuft has its own anchor, bend weights and root-to-tip gradient.
-    def tuft(x, y, h, flower=False):
-        m = tools.Surface()
-        if abs(0.65 * x + 0.76 * y) < shore(0.76 * x - 0.65 * y) + 13:
-            return
-        if min((x - 211) ** 2 + (y - 166) ** 2, (x + 211) ** 2 + (y + 166) ** 2) < 40**2:
-            return
-        weights = []
-        for b in range(5):
-            a = b * 2.4 + x * 0.1
-            u = V((cos(a), sin(a), 0.0))
-            across = V((-sin(a), cos(a), 0.0))
-            root = V((x, y, 0.0)) + u * rng.uniform(0, 5)
-            height = h * rng.uniform(0.61, 1.25)
-            a1 = root + V((0, 0, -1))
-            b1 = root + u * 3 + V((0, 0, height * 0.54))
-            c1 = root + u * 7 + V((2, 0, height))
-            start = len(m.points)
-            for p, f in [(a1, 0.0), (b1, 0.41)]:
-                for side in [-1, 1]:
-                    m.add(p + across * (side * 2.75), "438945" if not f else "82b63b")
-                    weights.append(f)
-            m.add(c1, rng.choice(["cfe752", "a2d543", "eee45e"]))
-            weights.append(1.0)
-            m.faces.extend([(start, start + 1, start + 3, start + 2), (start + 2, start + 3, start + 4)])
-        if flower:
-            bud = V((x, y, h))
-            k = len(m.points)
-            for b in range(5):
-                a = tau * b / 5
-                m.add(bud + V((cos(a) * 4, sin(a) * 4, 1.7)), "fff7c6")
-            m.add(bud, GOLD)
-            weights.extend([1.0] * 6)
-            m.faces.extend((k + i, k + (i + 1) % 5, k + 5) for i in range(5))
-        add(m, "Bloom" if flower else "Grass clump", "rushes", (x, -y, 0), weights)
-
-    for sign in [-1, 1]:
-        for i in range(158):
-            w = rng.uniform(74, 355) * sign
-            t = rng.choice([-1, 1]) * rng.uniform(65, 172)
-            x, y, _ = point(t, w, 0)
-            if abs(x) < 365 and abs(y) < 326:
-                tuft(x, y, rng.uniform(9, 17), i % 6 == 0)
-    for x, z in [
-        (-121, 26),
-        (112, -37),
-        (-22, -104),
-        (20, 93),
-        (-143, 58),
-        (135, -53),
-        (-78, 146),
-        (97, -153),
-    ]:
-        for i in range(15):
-            tuft(x + rng.uniform(-21, 21), -z + rng.uniform(-14, 14), rng.uniform(11, 22), i % 9 == 0)
-    # Low, curved stepping stones and little grouped stones along the shore.
-    for sign in [-1, 1]:
-        for n in range(14):
-            t = rng.uniform(-370, 370)
-            w = sign * (shore(t) + rng.uniform(-5.0, 4.0))
-            x, y, _ = point(t, w, 0)
-            if abs(t) < 84:
-                continue
-            m = tools.Surface()
-            r = rng.uniform(3, 7)
-            m.loft(
-                [(x, y, -3, r * 1.24, r), (x, y, 0.41, 1.37 * r, r), (x + 1, y, 1.24, 0.95 * r, 0.683 * r)],
-                ["345353", "659181", "aac399"],
-                6,
-            )
-            add(m, "Ford pebble")
+    plain.grasses(add, anchors)
+    assert 0 < len(anchors) <= 4096
     (base / "roots.txt").write_text("\n".join(f"{x:.3f} {z:.3f} {t}" for x, z, t in anchors) + "\n")
+    compose(objects)
     bpy.ops.wm.save_as_mainfile(filepath=str(base / "art/valley.blend"), compress=True)
-    # Each object remains separately editable in the .blend. Batch only at
-    # export so hundreds of clumps do not require hundreds of draw calls.
+    # Preserve separate editable props in the saved scene. Keep local mesh
+    # indices small enough for raylib on the handheld, including UV splits.
     for name, group in objects.items():
+        batches = []
+        count = 0
+        for obj in group:
+            n = len(obj.data.vertices)
+            if not batches or name == "rushes" or count + n > 49000:
+                batches.append([])
+                count = 0
+            batches[-1].append(obj)
+            count += n
+        meshes = []
+        for batch in batches:
+            bpy.ops.object.select_all(action="DESELECT")
+            for ob in batch:
+                ob.select_set(True)
+            ob = batch[0]
+            bpy.context.view_layer.objects.active = ob
+            if len(batch) > 1:
+                bpy.ops.object.join()
+            for f in ob.data.polygons:
+                f.material_index = 0
+            while len(ob.data.materials) > 1:
+                ob.data.materials.pop(index=len(ob.data.materials) - 1)
+            meshes.append(ob)
         bpy.ops.object.select_all(action="DESELECT")
-        for ob in group:
+        for ob in meshes:
             ob.select_set(True)
-        bpy.context.view_layer.objects.active = group[0]
-        if len(group) > 1:
-            bpy.ops.object.join()
-        ob = group[0]
-        if name == "boughs":
-            # Keep broad canopy masses, thin out distant clusters.
-            dec = ob.modifiers.new("Foliage LOD", "DECIMATE")
-            dec.ratio = 0.45
-            bpy.ops.object.modifier_apply(modifier=dec.name)
-            ob.data.validate()
-            assert not ob.data.validate(verbose=True)
-        for f in ob.data.polygons:
-            f.material_index = 0
-        while len(ob.data.materials) > 1:
-            ob.data.materials.pop(index=len(ob.data.materials) - 1)
+        bpy.context.view_layer.objects.active = meshes[0]
         print(
             name,
             len(group),
-            "independent objects",
-            sum(len(p.vertices) - 2 for p in ob.data.polygons),
+            "objects",
+            len(meshes),
+            "batches",
+            sum(len(f.vertices) - 2 for ob in meshes for f in ob.data.polygons),
             "tris",
         )
+
         bpy.ops.export_scene.gltf(
             filepath=str(base / "assets" / f"{name}.glb"),
             use_selection=True,
             export_format="GLB",
+            export_normals=False,
             export_yup=True,
             export_vertex_color="NAME",
             export_vertex_color_name="Pigment",
             export_animations=False,
         )
-
-
-GOLD = "ffbc33"

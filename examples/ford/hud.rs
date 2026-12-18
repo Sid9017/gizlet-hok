@@ -9,6 +9,12 @@ const GREEN: Color = rgb(125, 241, 124);
 const LABELS: [&str; 4] = ["回月刃", "星潮阵", "掠影", "双星螺旋"];
 
 impl Renderer {
+    pub(super) fn disc(&self, p: P, radius: f32, tint: Color) {
+        unsafe {
+            r::DrawCircleV(v(p), radius, tint);
+        }
+    }
+
     fn label(&self, name: &str, x: i32, y: i32, size: f32, tint: Color) {
         let font = if name.is_ascii() {
             self.numerals
@@ -39,12 +45,14 @@ impl Renderer {
         } else {
             self.powers
         };
-        let cell = tex.width as f32 * 0.5;
-        let row = (i / 2) as f32;
+        let columns = 4;
+        let cell = tex.width as f32 / columns as f32;
+        let row = (i / columns) as f32;
+        let x = (i % columns) as f32 * cell;
         let frame = if portrait {
-            rect((i % 2) as f32 * cell, (1. - row) * cell, cell, -cell)
+            rect(x, (3. - row) * cell, cell, -cell)
         } else {
-            rect((i % 2) as f32 * cell, row * cell, cell, cell)
+            rect(x, row * cell, cell, cell)
         };
         unsafe {
             r::DrawTexturePro(
@@ -258,22 +266,13 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
         let active = g.aim.is_some_and(|a| a.slot == i);
         let cd = g.cooldown[i];
         if active {
-            r.disc(p, 24., CREAM);
+            fill(p - P(24., 24.), 48., 48., CREAM);
         }
         r.icon(false, i, p, if active { 44. } else { 41. });
         if cd > 0. {
-            r.disc(p, 20., fade(INK, 0.69));
-            unsafe {
-                r::DrawRing(
-                    v(p),
-                    18.,
-                    20.,
-                    -90.,
-                    -90. + 360. * (1. - cd / COOLDOWNS[i]),
-                    32,
-                    fade(CREAM, 0.81),
-                );
-            }
+            let cover = 41. * (cd / COOLDOWNS[i]).clamp(0., 1.);
+            fill(p - P(20.5, 20.5), 41., 41., fade(INK, 0.43));
+            fill(p + P(-20.5, 20.5 - cover), 41., cover, fade(INK, 0.48));
             r.label(&format!("{:0.1}", cd), x, 428, 16., PAPER);
         }
         let key = if keyboard {
@@ -284,7 +283,19 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
         r.ink(key, x, 456, 14.);
     }
     r.radar(g);
-    if let Some(effect) = g
+    if let Some(i) = g.preview {
+        let name = [
+            "回月刃",
+            "星潮阵",
+            "掠影",
+            "双星螺旋",
+            "烈焰地缝",
+            "潮声疗愈",
+            "荆棘震荡",
+        ][i];
+        r.panel(243, 358, 154, 34);
+        r.ink(name, 320, 375, 20.);
+    } else if let Some(effect) = g
         .spells
         .iter()
         .rev()
@@ -328,56 +339,79 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
 }
 
 pub fn gallery(r: &Renderer, g: &Match, keyboard: bool) {
-    let chosen = g.chosen;
-    r.panel(26, 28, 125, 48);
-    r.ink("星渡河谷", 88, 45, 21.);
-    r.ink("MOONFORD", 88, 64, 12.);
-    r.panel(46, 91, 77, 291);
-    for i in 0..4 {
-        let p = P(84., 132. + i as f32 * 70.);
-        let active = i == chosen;
-        r.disc(
-            p,
-            if active { 31. } else { 27. },
-            fade(WHITE, if active { 0.65 } else { 0.12 }),
-        );
-        r.icon(true, i, p, if active { 61. } else { 53. });
+    use crate::showcase::HEROES;
+    let panel = |x, y, w, h| {
+        r.panel(x, y, w, h);
+        rounded(x as f32, y as f32, w as f32, h as f32, fade(PAPER, 0.61));
+    };
+    let hero = &HEROES[g.chosen];
+    panel(8, 22, 108, 48);
+    r.ink("星渡河谷", 62, 39, 21.);
+    r.ink("MOONFORD", 62, 58, 12.);
+    panel(8, 81, 108, 319);
+    for i in 0..HEROES.len() {
+        let p = P(37. + (i % 2) as f32 * 50., 116. + (i / 2) as f32 * 62.);
+        let active = i == g.chosen;
         if active {
-            r.star(p + P(29., -14.), 21., WHITE);
+            rounded(p.0 - 24.5, p.1 - 24.5, 49., 49., INK);
         }
+        rounded(
+            p.0 - 22.,
+            p.1 - 22.,
+            44.,
+            44.,
+            if active { CREAM } else { fade(INK, 0.16) },
+        );
+        r.icon(true, i, p, 41.);
     }
-    r.panel(432, 92, 185, 256);
-    r.panel(123, 435, 394, 33);
-    r.ink(["星弦", "烬锋", "朔风", "青羽"][chosen], 524, 143, 40.);
+    let x = 559;
+    panel(486, 95, 146, 268);
     r.ink(
-        ["织星术士", "赤焰先锋", "潮汐守卫", "森语使者"][chosen],
-        524,
-        187,
-        20.,
+        &format!("{:02} / {:02}", g.chosen + 1, HEROES.len()),
+        x,
+        122,
+        16.,
     );
-    if chosen == 0 {
+    r.ink(hero.name, x, 161, 40.);
+    r.ink(hero.title, x, 199, 20.);
+    r.ink(&format!("{}   {}", hero.role, hero.prop), x, 236, 18.);
+    line(P(497., 261.), P(621., 261.), 1., fade(TEXT, 0.31));
+    r.ink(hero.action, x, 289, 20.);
+    if g.chosen == 0 {
         for i in 0..4 {
-            r.icon(false, i, P(469. + i as f32 * 37., 239.), 33.);
+            r.icon(false, i, P(509. + i as f32 * 33., 332.), 31.);
         }
-        r.ink("双星螺旋", 524, 284, 18.);
-        r.ink("双轨交织   持续伤害", 524, 313, 15.);
     } else {
         r.ink(
-            ["", "烈焰地缝", "潮声疗愈", "荆棘震荡"][chosen],
-            524,
-            257,
-            22.,
+            if g.chosen < g.units.len() {
+                "河谷对战"
+            } else {
+                "图鉴展示"
+            },
+            x,
+            330,
+            16.,
         );
-        r.ink(if chosen == 2 { "友方" } else { "敌方" }, 524, 293, 17.);
     }
+    panel(486, 378, 146, 38);
+    let key = if keyboard { "I" } else { "X" };
+    let target = if g.illustration {
+        "切换模型"
+    } else {
+        "切换立绘"
+    };
+    // The CJK font is subsetted without Latin key names.
+    r.ink(key, 513, 397, 17.);
+    r.ink(target, 574, 397, 17.);
+    panel(92, 443, 456, 30);
     r.ink(
         if keyboard {
-            "左右键切换     空格预览出招     退格返回"
+            "左右键切换    空格预览出招    退格返回"
         } else {
             "方向键切换    右杆转动    确认出招    返回退出"
         },
         320,
-        453,
-        17.,
+        459,
+        16.,
     );
 }

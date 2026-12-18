@@ -15,13 +15,44 @@ Run `blender --background --factory-startup --python-exit-code 1 --python script
 
 ## Moonford spring scene
 
-Open `examples/ford/art/valley.blend` to edit the spring crossing. The source retains 487 mesh objects including 15 trees, 382 grass and flower clusters, the stream, riverbed, roads, banks, gate, stone lanterns, fences and pebbles. The two towers and the marching troops use separate `tower.blend` and `guard.blend` models. The map uses vertex colors, flowing water and procedural shading. It has no image backdrop. The render pass applies an edge filter to the world before drawing the HUD.
+Open `examples/ford/art/valley.blend` in Blender 4.5 to edit the crossing. The orthographic camera matches the game's field of view. The 117 meshes are organized into four collections for the banks and paving, channel, orchard and meadow. The Workbench view displays painted vertex colors. The game adds moving shadows, foam, ripples, petal drift and wind. The towers and soldiers use separate `tower.blend` and `guard.blend` files.
 
-The four original heroes use the CC0 Human Base Meshes above for their underlying body topology. `faces.py` constructs their faces, eyes, ears, hair and accessories and animates the facial rig and hand props. The gallery uses the full meshes, while combat uses reduced copies with the same gesture tracks. The runtime renders portraits from the full models and draws its own ability emblems. The launcher icon is exported from the star caster. The fonts are subsets of Inter and Droid Sans Fallback. All combat sounds are synthesized in Rust.
+Run this from the repository root to regenerate the scene and matching game data.
 
-Run `blender --background --factory-startup --python-exit-code 1 --python examples/ford/sculpt.py -- /path/to/inputs` from the repository root with the human mesh bundle in the input folder. The script uses Blender 4.5 and the geometry helpers in `scripts/models.py`. Append `ground` or `cast` to rebuild only the map or only characters and structures. To refresh the launcher icon, copy `icon.png` from a macOS review export into `examples/ford/assets/`.
+```sh
+blender --background --factory-startup --python-exit-code 1 --python examples/ford/sculpt.py -- . ground
+```
 
-Blender and Rust read the same solid bank outlines and tree placements from `banks.txt` and `grove.txt`. The builder checks raised wall and architecture vertices against the movement boundaries. It saves the editable scene before merging meshes into four draw batches. The canopy and grass store an anchor ID and a bend weight per vertex. Rebuild `roots.txt`, `rushes.glb` and `boughs.glb` together when changing vegetation. Each plant reacts to nearby units and recovers independently. Ripples and splash droplets are transient effects placed at moving feet, while the water surface is a separate animated mesh.
+The meadow in the Elements prototype informed the shared color field, contact shading and layered grass. Moonford builds its own meshes in Blender. `meadow.py` samples the same color and height functions for the ground and the blades, with gaps for stonework. `crossing.py` places the paving stones, lanterns, curved lintels and lilies. `garden.py` builds the terrain and canopy and checks solid geometry against the bank outlines. The lane, tower placements and traversable boundaries follow the 2v2 simulation.
+
+Keep `roots.txt`, `assets/rushes.glb` and `assets/boughs.glb` together. Each crown and grass patch has an entry in a 64 × 64 RGBA motion texture. The channels encode horizontal displacement, flattening and the tree flag. The U coordinate controls bend strength and the exported V coordinate selects the entry. The renderer projects tile bounds for culling and sends the motion texture to `wind.vert` once per frame. All tiles use 16-bit indices. `terrain.glsl` casts shared patches of moving shade on turf and blades. `water.glsl` uses coordinates along and across the channel for the current and shore foam.
+
+### Moonford heroes
+
+The ten characters are original Blender 4.5 assets. Their sources are under `examples/ford/art/`. The character generator uses the mesh helpers in `scripts/models.py`. Its geometry, including bodies and faces, is constructed in Blender without a base-mesh download. `actors.py` builds the armature, animations, vertex lighting and portrait camera. `faces.py` sculpts facial features and hair. `wardrobe.py` constructs each body, costume and prop.
+
+Run the following commands from the repository root. The first rebuilds the entire roster. The second rebuilds just the named characters.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python examples/ford/sculpt.py -- . roster
+blender --background --factory-startup --python-exit-code 1 --python examples/ford/sculpt.py -- . roster lilac ink
+```
+
+The gallery uses `assets/<name>.glb` and `assets/<name>.png` from the same rig, camera framing and first pose. Press F12 in the corresponding Blender file to see the transparent illustration with contour lines and cel shading. The animation timeline uses frames 1–31 for idle, 32–48 for running and 49–61 for the attack. Each `assets/<name>-field.glb` comes from a disposable decimated mesh with the same bones and motion. Regeneration overwrites the matching sources and exports, so keep manual edits separately or incorporate them in the generator.
+
+The file stems, localized names and maximum horizontal reach of each pose live in `showcase.rs`. Only the first four entries participate in the existing river battle. The macOS review command checks the animated extents against the gallery framing and active combat collision discs. Use the review export's `icon.png` to refresh the launcher icon. The existing `abilities.png` is a 4 × 3 atlas. Character thumbnails are rendered from the full meshes at startup.
+
+The `cast` argument rebuilds heroes, guards and towers. The `ground` argument leaves these character and structure assets untouched.
+
+### Moonford spell meshes
+
+The eight original untextured meshes in `examples/ford/art/spellcraft.blend` provide silhouettes for the moon blade, swallow, river spirit, basalt, shard, leaf, thorn and tower lantern. The grey vertex values select colors from the runtime palette. The generator exports each object before placing it on the Blender inspection shelf.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python examples/ford/spellcraft.py -- .
+```
+
+The field renderer reads `assets/magic/*.glb` and draws colored triangles in the same camera as the fighters. The spell shader consumes only interpolated vertex colors. Solid cores write depth, transparent trails and additive highlights respect world depth, and held previews remain visible behind actors. `spells.rs` samples the simulation's destination, path and pulse timings. The ability atlas is confined to the HUD and journal.
 
 ## Fonts and code
 

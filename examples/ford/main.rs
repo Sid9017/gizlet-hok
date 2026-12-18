@@ -2,13 +2,15 @@
 #[path = "../../src/geometry.rs"]
 mod geometry;
 mod hud;
+#[cfg(target_os = "macos")]
+mod magic_review;
 mod matchplay;
 mod nature;
 #[cfg(target_os = "macos")]
 mod offscreen;
 mod particles;
-mod showcase;
 mod render;
+mod showcase;
 mod sound;
 mod spells;
 mod terrain;
@@ -107,9 +109,14 @@ fn export(path: std::ffi::OsString) {
     let mut game = Match::new(true);
     let dir = PathBuf::from(path);
     std::fs::create_dir_all(&dir).unwrap();
+    if std::env::var_os("FORD_CASTS").is_some() {
+        magic_review::export(&renderer, &dir, std::env::var_os("FORD_STILLS").is_some());
+        return;
+    }
     game.camera = P::default();
     renderer.draw(&game, false, true);
     renderer.capture(&dir.join("terrain.png"));
+    renderer.scenery_export(&game, &dir);
     let quick = std::env::var_os("FORD_STILLS").is_some();
 
     renderer.inspect_clearance();
@@ -131,12 +138,16 @@ fn export(path: std::ffi::OsString) {
         renderer.draw(&game, false, false);
         renderer.capture(&dir.join(format!("wall-{name}.png")));
     }
-    for chosen in 0..4 {
+    for chosen in 0..showcase::HEROES.len() {
         game.gallery = true;
         game.camera = P::default();
         game.chosen = chosen;
         renderer.draw(&game, false, false);
         renderer.capture(&dir.join(format!("hero-{chosen}.png")));
+        game.illustration = true;
+        renderer.draw(&game, false, false);
+        renderer.capture(&dir.join(format!("card-{chosen}.png")));
+        game.illustration = false;
         for (name, yaw, pose) in [("side", 58., 0.), ("strike", 0., 0.325), ("back", 153., 0.)] {
             game.yaw = yaw;
             game.pose = pose;
@@ -175,7 +186,7 @@ fn export(path: std::ffi::OsString) {
             renderer.draw(&game, false, false);
             renderer.capture(&dir.join(format!("walk-{i:03}.png")));
         }
-        for chosen in 0..4 {
+        for chosen in 0..showcase::HEROES.len() {
             let mut pose = Match::new(false);
             pose.gallery = true;
             pose.camera = P::default();

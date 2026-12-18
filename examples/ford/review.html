@@ -54,7 +54,7 @@ footer{font-size:13px;margin-top:18px;gap:10px;flex-wrap:wrap}
  main{width:min(98vw,645px);padding:14px 10px}
  section{grid-template-columns:1fr;gap:16px;padding:14px 0}
  h1{font-size:20px}
- header{padding-bottom:10px}.brand{gap:8px}.brand small,.star,aside>small{display:none}
+ header{padding-bottom:10px;gap:8px;flex-wrap:wrap} nav{flex-wrap:wrap}.brand{gap:8px}.brand small,.star,aside>small{display:none}
  button{font-size:12px;padding:7px 8px} h2{font-size:20px}
  .spells{grid-template-columns:1fr 1fr}.spells button{gap:8px;padding:6px}.spells .muted{font-size:11px}
  .description{font-size:13px;margin-bottom:10px}
@@ -69,7 +69,7 @@ footer{font-size:13px;margin-top:18px;gap:10px;flex-wrap:wrap}
 <main>
 <header>
 <div class="brand"><img class="star" src="__ICON__" alt=""><h1>星渡河谷</h1><small>MOONFORD</small></div>
-<nav><button data-key="select">回看演示</button><button data-key="y">英雄图鉴</button><button class="main" data-key="a">确认 / 普攻</button></nav>
+<nav><button data-key="select">回看演示</button><button data-key="y">英雄图鉴</button><button data-key="x">立绘 / 模型</button><button class="main" data-key="a">确认 / 普攻</button></nav>
 </header>
 <section>
 <div id="stage"><canvas id="game" width="640" height="480" tabindex="0" aria-label="星渡河谷 2v2 对战"></canvas><div id="loading" role="status">正在加载河谷…</div></div>
@@ -85,7 +85,7 @@ footer{font-size:13px;margin-top:18px;gap:10px;flex-wrap:wrap}
 <button data-key="r2"><kbd>C</kbd><span>双星螺旋<span class="muted">蓄力贯穿 · R2</span></span></button>
 </div>
 <div class="line"><span>移动</span><kbd>W A S D</kbd><span>普攻</span><kbd>空格</kbd></div>
-<div class="line"><span>切换目标</span><kbd>I</kbd><span>取消</span><kbd>J</kbd></div>
+<div class="line"><span>切换目标 / 立绘</span><kbd>I</kbd><span>取消</span><kbd>J</kbd></div>
 <div class="actions"><button data-key="start">暂停 P</button><button id="fullscreen">全屏</button></div>
 </aside>
 </section>

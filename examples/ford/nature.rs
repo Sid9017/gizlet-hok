@@ -1,6 +1,5 @@
 use super::matchplay::{Footman, P, Unit};
-use crate::geometry::{draw_model, load_model, release_model};
-use crate::render::WHITE;
+use crate::geometry::{load_model, release_model};
 use raylib_sys as r;
 use std::{cell::RefCell, path::Path};
 
@@ -130,64 +129,130 @@ impl Habitat {
     }
 }
 
-// One vertex upload per foliage batch. UV.x encodes root-to-tip weight,
-// UV.y selects the independent plant. Never overwrite the bind positions.
+// One RGBA texel per independent bend cell. Keep the dense geometry in
+// static vertex buffers and stream a small motion table, even on a full lane.
+const SIDE: usize = 64;
+fn motion(p: &Plant) -> r::Color {
+    let encode = |offset: f32| (128. + 4. * offset).round() as u8;
+    r::Color {
+        r: encode(p.bend.0),
+        g: encode(p.bend.1),
+        b: (p.flatten * 255.).round() as u8,
+        a: if p.tree { 255 } else { 0 },
+    }
+}
+
+struct Tile {
+    mesh: r::Mesh,
+    transform: r::Matrix,
+    bounds: r::BoundingBox,
+}
 pub struct Foliage {
-    model: r::Model,
-    offsets: Vec<(usize, f32)>,
-    scratch: RefCell<Vec<[f32; 3]>>,
+    models: [r::Model; 2],
+    tiles: Vec<Tile>,
+    material: r::Material,
+    clock: i32,
+    texels: RefCell<Vec<r::Color>>,
 }
 impl Foliage {
-    pub fn load(path: &Path) -> Self {
-        let model = load_model(path);
-        assert_eq!(model.meshCount, 1);
-        let mesh = unsafe { *model.meshes };
-        let count = mesh.vertexCount as usize;
-        let coords = unsafe { std::slice::from_raw_parts(mesh.texcoords, count * 2) };
-        let offsets = coords
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|[weight, id]| ((0.5 - id).round() as usize, *weight))
-            .collect();
-        Self {
-            model,
-            offsets,
-            scratch: RefCell::new(vec![[0.; 3]; count]),
+    pub fn load(root: &Path, shader: r::Shader) -> Self {
+        let models = ["boughs.glb", "rushes.glb"].map(|file| load_model(&root.join(file)));
+        let mut texels = vec![
+            r::Color {
+                r: 128,
+                g: 128,
+                b: 0,
+                a: 0
+            };
+            SIDE * SIDE
+        ];
+        let count = include_str!("roots.txt").lines().count();
+        assert!(count <= texels.len());
+        let mut tiles = Vec::new();
+        unsafe {
+            let mut material = r::LoadMaterialDefault();
+            material.shader = shader;
+            let map = r::LoadTextureFromImage(r::Image {
+                data: texels.as_mut_ptr().cast(),
+                width: SIDE as i32,
+                height: SIDE as i32,
+                mipmaps: 1,
+                format: r::PixelFormat::PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 as i32,
+            });
+            assert!(map.id != 0);
+            r::SetTextureFilter(map, r::TextureFilter::TEXTURE_FILTER_POINT as i32);
+            (*material.maps).texture = map;
+            let clock = r::GetShaderLocation(shader, c"elapsed".as_ptr());
+            for model in &models {
+                for i in 0..model.meshCount as usize {
+                    let mesh = *model.meshes.add(i);
+                    assert!(!mesh.texcoords.is_null() && mesh.vertexCount <= 65535);
+                    let coords =
+                        std::slice::from_raw_parts(mesh.texcoords, mesh.vertexCount as usize * 2);
+                    assert!(
+                        coords
+                            .as_chunks::<2>()
+                            .0
+                            .iter()
+                            .all(|[_, v]| (0.5 - v) >= 0. && (0.5 - v) < count as f32),
+                        "plant outside motion table"
+                    );
+                    tiles.push(Tile {
+                        mesh,
+                        transform: model.transform,
+                        bounds: r::GetMeshBoundingBox(mesh),
+                    });
+                }
+            }
+            Self {
+                models,
+                tiles,
+                material,
+                clock,
+                texels: RefCell::new(texels),
+            }
         }
     }
-    pub fn draw(&self, habitat: &Habitat) {
-        let mesh = unsafe { *self.model.meshes };
-        let mut data = self.scratch.borrow_mut();
-        let base = unsafe { std::slice::from_raw_parts(mesh.vertices, data.len() * 3) }
-            .as_chunks::<3>()
-            .0;
-        for ((dst, p), &(id, w)) in data.iter_mut().zip(base).zip(&self.offsets) {
-            let plant = &habitat.plants[id];
-            let h = if plant.tree {
-                p[1]
-            } else {
-                p[1] * (1. - plant.flatten * 0.83)
-            };
-            *dst = [p[0] + plant.bend.0 * w, h, p[2] + plant.bend.1 * w];
+    pub fn draw(&self, habitat: &Habitat, center: P, elapsed: f32) {
+        let mut texels = self.texels.borrow_mut();
+        for (pixel, plant) in texels.iter_mut().zip(&habitat.plants) {
+            *pixel = motion(plant);
         }
         unsafe {
-            r::UpdateMeshBuffer(
-                mesh,
-                0,
-                data.as_ptr().cast(),
-                std::mem::size_of_val(&data[..]) as i32,
-                0,
+            r::UpdateTexture((*self.material.maps).texture, texels.as_ptr().cast());
+            r::SetShaderValue(
+                self.material.shader,
+                self.clock,
+                (&elapsed as *const f32).cast(),
+                r::ShaderUniformDataType::SHADER_UNIFORM_FLOAT as i32,
             );
             r::rlDisableBackfaceCulling();
-            draw_model(self.model, P::default(), 0., 0., 1., WHITE);
+            for tile in &self.tiles {
+                // Project the full height range onto the fixed 3/4 camera.
+                // Include a 40px guard for gusts and contact displacement.
+                let b = tile.bounds;
+                if b.min.x > center.0 + 360.
+                    || b.max.x < center.0 - 360.
+                    || (b.min.z - center.1) * 0.75 - b.max.y * 0.662 > 280.
+                    || (b.max.z - center.1) * 0.75 - b.min.y * 0.662 < -280.
+                {
+                    continue;
+                }
+                r::DrawMesh(tile.mesh, self.material, tile.transform);
+            }
             r::rlEnableBackfaceCulling();
         }
     }
 }
 impl Drop for Foliage {
     fn drop(&mut self) {
-        release_model(self.model);
+        for model in self.models {
+            release_model(model);
+        }
+        // The material owns the wind program and the single motion texture.
+        unsafe {
+            r::UnloadMaterial(self.material);
+        }
     }
 }
 
@@ -195,6 +260,21 @@ impl Drop for Foliage {
 mod tests {
     use super::*;
     use crate::matchplay::{Input, Match};
+
+    #[test]
+    fn motion_table_fits_all_roots_and_preserves_rest_and_contact() {
+        let mut field = Habitat::new();
+        assert!(field.plants.len() <= SIDE * SIDE);
+        let tree = field.plants.iter().find(|p| p.tree).unwrap();
+        assert_eq!(motion(tree).a, 255);
+        let grass = field.plants.iter_mut().find(|p| !p.tree).unwrap();
+        let rest = motion(grass);
+        assert_eq!((rest.r, rest.g, rest.b, rest.a), (128, 128, 0, 0));
+        grass.bend = P(-4., 7.25);
+        grass.flatten = 1.;
+        let bent = motion(grass);
+        assert_eq!((bent.r, bent.g, bent.b, bent.a), (112, 157, 255, 0));
+    }
 
     #[test]
     fn traversal_bends_nearby_plants_then_restores_them() {

@@ -186,6 +186,10 @@ pub struct Fx {
     pulses: u8,
 }
 impl Fx {
+    pub fn new(spell: Spell, from: P, to: P, team: usize) -> Self {
+        Self { spell, from, to, team, age: 0., pulses: 0 }
+    }
+
     pub fn phase(self) -> f32 {
         self.age - self.spell.windup()
     }
@@ -298,6 +302,7 @@ pub struct Match {
     pub hit_stop: f32,
     pub cues: u16,
     pub gallery: bool,
+    pub illustration: bool,
     pub preview:Option<usize>,
     pub chosen: usize,
     pub yaw: f32,
@@ -330,6 +335,7 @@ impl Match {
             hit_stop: 0.,
             cues: 0,
             gallery: false,
+            illustration: false,
             preview:None,
             chosen: 0,
             yaw: 0.,
@@ -376,10 +382,22 @@ impl Match {
         if self.gallery {
             self.inspect_time += dt;
             self.pose = (self.pose - 1.75 * dt).max(0.);
-            self.yaw += (input.look.0 + input.look.1) * dt * 140.;
             if input.change != 0 {
-                self.chosen = (self.chosen as i32 + input.change).rem_euclid(4) as usize;
+                self.chosen = (self.chosen as i32 + input.change)
+                    .rem_euclid(crate::showcase::HEROES.len() as i32) as usize;
                 self.yaw = 0.;
+                self.pose = 0.;
+                self.inspect_time = 0.;
+            }
+            if input.switch {
+                self.illustration = !self.illustration;
+                self.yaw = 0.;
+                self.pose = 0.;
+                self.inspect_time = 0.;
+            }
+            if input.start || input.look.len() > 0.2 {
+                self.illustration = false;
+                self.yaw += (input.look.0 + input.look.1) * dt * 140.;
             }
             if input.start {
                 self.pose = 1.;
@@ -610,14 +628,7 @@ impl Match {
             Spell::Bolt(_)=>Cue::Cast,
         };
         if !matches!(spell,Spell::Bolt(_)) || self.preview.is_some() { self.cues|=cue.bit(); }
-        self.spells.push(Fx {
-            spell,
-            from,
-            to,
-            team,
-            age: 0.,
-            pulses: 0,
-        });
+        self.spells.push(Fx::new(spell, from, to, team));
     }
     fn basic(&mut self, id: usize) {
         let from = self.units[id].pos;
@@ -1040,6 +1051,81 @@ mod tests {
         assert_eq!(g.units[1].hp, PLAYER_HP - 4. * 23.);
         assert_eq!(g.units[3].hp, PLAYER_HP);
         assert!(g.spells.is_empty());
+    }
+
+    #[test]
+    fn gallery_cycles_all_designs_without_changing_the_match() {
+        let count = crate::showcase::HEROES.len();
+        let mut m = Match::new(false);
+        let clock = m.time;
+        m.step(
+            0.01,
+            Input {
+                inspect: true,
+                ..Default::default()
+            },
+        );
+        assert!(m.gallery);
+        m.step(
+            0.01,
+            Input {
+                switch: true,
+                ..Default::default()
+            },
+        );
+        for slot in 0..count {
+            assert!(m.illustration);
+            assert_eq!(m.chosen, slot);
+            m.step(
+                0.01,
+                Input {
+                    change: 1,
+                    ..Default::default()
+                },
+            );
+        }
+        assert_eq!(m.chosen, 0);
+        m.step(
+            0.01,
+            Input {
+                change: -1,
+                ..Default::default()
+            },
+        );
+        assert_eq!(m.chosen, count - 1);
+        m.step(
+            0.01,
+            Input {
+                start: true,
+                ..Default::default()
+            },
+        );
+        assert!(!m.illustration && m.pose > 0.);
+        m.step(
+            0.01,
+            Input {
+                switch: true,
+                ..Default::default()
+            },
+        );
+        m.step(
+            0.01,
+            Input {
+                look: P(1., 0.),
+                ..Default::default()
+            },
+        );
+        assert!(!m.illustration && m.yaw > 0.);
+        m.step(
+            0.01,
+            Input {
+                cancel: true,
+                ..Default::default()
+            },
+        );
+        assert!(!m.gallery);
+        assert_eq!(m.time, clock);
+        assert_eq!(m.units.len(), 4);
     }
 
     #[test]
