@@ -311,7 +311,10 @@ impl Fx {
     }
 }
 
+pub const SOLDIER_HP: f32 = 52.;
+pub const VANGUARD_HP: f32 = 148.;
 pub struct Footman {
+    pub vanguard: bool,
     pub lane: usize,
     serial: u32,
     waypoint: usize,
@@ -321,6 +324,18 @@ pub struct Footman {
     pub team: usize,
     pub hp: f32,
     pub next: f32,
+}
+impl Footman {
+    pub fn max_hp(&self) -> f32 {
+        if self.vanguard {
+            VANGUARD_HP
+        } else {
+            SOLDIER_HP
+        }
+    }
+    pub fn damage(&self) -> f32 {
+        if self.vanguard { 21. } else { 9. }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cue {
@@ -481,7 +496,7 @@ impl Match {
             paused: false,
             over: None,
             quit: false,
-            camera: if auto { P::default() } else { P(-753., 725.) },
+            camera: if auto { P::default() } else { units[0].pos },
             shake: 0.,
             hit_stop: 0.,
             cues: 0,

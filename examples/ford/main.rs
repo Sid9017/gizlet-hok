@@ -141,9 +141,34 @@ fn export(path: std::ffi::OsString) {
     renderer.capture(&dir.join("terrain.png"));
     renderer.scenery_export(&game, &dir);
     renderer.map_export(&game, &dir);
+    // Inspect the three approaches from the attacker's side on both teams.
+    let mut inspection = Match::new(false);
+    for (i, &crest) in map().citadel.gates.iter().enumerate() {
+        for (team, sign) in [(0, 1.), (1, -1.)] {
+            inspection.camera = crest * sign;
+            renderer.draw(&inspection, true, false);
+            renderer.capture(&dir.join(format!("ramp-{team}-{i}.png")));
+        }
+    }
+    for (team, &p) in map().core.iter().enumerate() {
+        inspection.camera = p;
+        renderer.draw(&inspection, true, false);
+        renderer.capture(&dir.join(format!("court-{team}.png")));
+    }
+    // One breached red lane. Render the actual next wave as it leaves the court.
+    let start = terrain::PER_LANE;
+    for tier in 0..3 {
+        inspection.tower[start + 2 * tier + 1] = 0.;
+    }
+    for _ in 0..380 {
+        inspection.step(1. / 30., Input::default());
+    }
+    inspection.camera = map().citadel.gates[1];
+    renderer.draw(&inspection, true, false);
+    renderer.capture(&dir.join("vanguard.png"));
     let mut review = Match::new(false);
-    for i in 0..=435 {
-        if [0, 130, 275, 435].contains(&i) {
+    for i in 0..=645 {
+        if [0, 80, 160, 290, 435, 645].contains(&i) {
             renderer.draw(&review, true, false);
             renderer.capture(&dir.join(format!("match-{i:03}.png")));
             review.paused = true;

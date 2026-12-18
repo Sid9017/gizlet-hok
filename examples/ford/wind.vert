@@ -11,8 +11,8 @@ out vec2 fragTexCoord;
 
 void main() {
     float slot = floor(1.0 - vertexTexCoord.y);
-    vec2 cell = vec2(mod(slot,64.), floor(slot/64.));
-    vec4 motion = SAMPLE(texture0,(cell+.5)/64.);
+    vec2 cell = vec2(mod(slot,128.), floor(slot/128.));
+    vec4 motion = SAMPLE(texture0,(cell+.5)/128.);
     float flex = vertexTexCoord.x;
     vec3 p = vertexPosition;
     float gust = sin(dot(p.xz,vec2(.026,.034)) + elapsed*2.1

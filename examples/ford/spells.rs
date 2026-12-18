@@ -191,7 +191,18 @@ fn environment(b: &mut Brush<'_>, g: &Match, obscured: [bool; TOWERS]) {
         if (soldier.pos - g.camera).len() > 514. {
             continue;
         }
-        b.spill(at(soldier.pos, 1.97), EAST, P(11., 7.), INK, 0.65, false);
+        b.spill(
+            at(soldier.pos, 2.4),
+            EAST,
+            if soldier.vanguard {
+                P(18., 12.)
+            } else {
+                P(11., 7.)
+            },
+            INK,
+            0.65,
+            false,
+        );
     }
     for (i, site) in map().towers.into_iter().enumerate() {
         if g.tower[i] <= 0. || (site - g.camera).len() > 526. {
@@ -209,7 +220,12 @@ fn environment(b: &mut Brush<'_>, g: &Match, obscured: [bool; TOWERS]) {
             continue;
         }
         let c = team_color(side(i));
-        let peak = at(site, 86. + (clock * 2.5).sin() * 3.2);
+        let height = if crate::terrain::high_tower(i) {
+            99.
+        } else {
+            86.
+        };
+        let peak = at(site, height + (clock * 2.5).sin() * 3.2);
         b.mesh(
             Form::Lantern,
             peak,

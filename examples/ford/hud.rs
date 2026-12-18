@@ -6,7 +6,11 @@ use std::ffi::CString;
 const PAPER: Color = rgb(255, 245, 213);
 const TEXT: Color = rgb(25, 25, 25);
 const GREEN: Color = rgb(125, 241, 124);
-use crate::{abilities::KITS, showcase::HEROES, terrain::map};
+use crate::{
+    abilities::KITS,
+    showcase::HEROES,
+    terrain::{TOWERS, high_tower, map},
+};
 
 impl Renderer {
     pub(super) fn disc(&self, p: P, radius: f32, tint: Color) {
@@ -85,10 +89,10 @@ impl Renderer {
     fn radar(&self, g: &Match) {
         rounded(511., 348., 121., 122., fade(rgb(11, 37, 46), 0.83));
         let field = map();
-        let pixel = |p: P| P(571.5 + p.0 * 0.056, 409. + p.1 * 0.056);
+        let pixel = |p: P| P(571.5, 409.) + p * (55. / field.bounds.0);
         line(
-            pixel(P(-934., -800.)),
-            pixel(P(934., 800.)),
+            pixel(P(-1., -0.855) * field.bounds.0),
+            pixel(P(1., 0.855) * field.bounds.0),
             5.,
             fade(rgb(94, 214, 205), 0.58),
         );
@@ -125,6 +129,9 @@ impl Renderer {
             }
         }
         for m in &g.army {
+            if m.vanguard {
+                self.disc(pixel(m.pos), 2.7, GOLD);
+            }
             self.disc(pixel(m.pos), 1., team(m.team));
         }
         for (i, u) in g.units.iter().enumerate().rev() {
@@ -166,9 +173,9 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
         if visible(p) {
             r.label(
                 if g.vulnerable(i) {
-                    "核心"
+                    "水晶"
                 } else {
-                    "核心保护中"
+                    "水晶保护中"
                 },
                 p.0 as i32,
                 p.1 as i32 - 106,
@@ -196,11 +203,18 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
         if g.tower[i] > 0. {
             let p = lens.at(*place);
             if p.1 > 116. && p.1 < 525. && visible(p) {
-                if !g.exposed(i) {
-                    r.label("保护中", p.0 as i32, p.1 as i32 - 87, 13., GOLD);
+                let height = if high_tower(i) { 85. } else { 73. };
+                let name = match (high_tower(i), g.exposed(i)) {
+                    (true, false) => "高地塔保护中",
+                    (true, true) => "高地塔",
+                    (false, false) => "保护中",
+                    _ => "",
+                };
+                if !name.is_empty() {
+                    r.label(name, p.0 as i32, (p.1 - height - 14.) as i32, 13., GOLD);
                 }
                 bar(
-                    p - P(26., 73.),
+                    p - P(26., height),
                     52.,
                     5.,
                     g.tower[i] / BASE_HP,
@@ -214,6 +228,20 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
         if !visible(p) {
             continue;
         }
+        if mob.vanguard {
+            r.label("超级兵", p.0 as i32, p.1 as i32 - 55, 12., GOLD);
+            bar(
+                p - P(16., 45.),
+                32.,
+                4.,
+                mob.hp / mob.max_hp(),
+                team(mob.team),
+            );
+            if mob.shield > 0. {
+                bar(p - P(16., 39.), 32., 2., mob.shield / 34., GOLD);
+            }
+            continue;
+        }
         if mob.shield > 0. {
             bar(p - P(8., 27.), 16., 2., mob.shield / 34., GOLD);
         }
@@ -223,8 +251,14 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
         {
             continue;
         }
-        if mob.hp < 52. {
-            bar(p - P(8., 24.), 16., 2., mob.hp / 52., team(mob.team));
+        if mob.hp < mob.max_hp() {
+            bar(
+                p - P(8., 24.),
+                16.,
+                2.,
+                mob.hp / mob.max_hp(),
+                team(mob.team),
+            );
         }
     }
     let mut tags: Vec<P> = Vec::with_capacity(COUNT);
@@ -428,7 +462,7 @@ pub fn draw(r: &Renderer, g: &Match, lens: &Lens, keyboard: bool) {
         r.ink(title, 320, 213, 34.);
         r.ink(
             if g.core.contains(&0.) {
-                "核心已破"
+                "水晶已破"
             } else {
                 "时间到"
             },
@@ -526,10 +560,9 @@ pub fn gallery(r: &Renderer, g: &Match, keyboard: bool) {
     );
 }
 
-// The overhead pass uses a 2280-unit orthographic span and a 475-unit
-// horizontal offset. Use identical projection for the live map markers.
+// The playable map occupies the left 440 pixels of the paused view.
 fn tactical(r: &Renderer, g: &Match, keyboard: bool) {
-    let project = |p: P| P(220., 240.) + p * (480. / 2280.);
+    let project = |p: P| P(220., 240.) + p * map_scale();
     let field = map();
     fill(P::default(), 640., 480., fade(INK, 0.36));
     fill(P(440., 0.), 200., 480., fade(rgb(9, 32, 39), 0.94));
@@ -552,6 +585,9 @@ fn tactical(r: &Renderer, g: &Match, keyboard: bool) {
             continue;
         }
         let q = project(p);
+        if high_tower(i) {
+            fill(q - P(8., 8.), 16., 16., GOLD);
+        }
         r.disc(q, 8., INK);
         r.disc(q, 6., team(side(i)));
         if !g.exposed(i) {
@@ -585,6 +621,9 @@ fn tactical(r: &Renderer, g: &Match, keyboard: bool) {
         }
     }
     for m in &g.army {
+        if m.vanguard {
+            r.disc(project(m.pos), 4.8, GOLD);
+        }
         r.disc(project(m.pos), 2.4, team(m.team));
     }
     for (i, u) in g.units.iter().enumerate().rev() {
@@ -610,12 +649,12 @@ fn tactical(r: &Renderer, g: &Match, keyboard: bool) {
             .filter(|&&v| v > 0.)
             .count();
         r.label(if t == 0 { "青方" } else { "朱方" }, x, 117, 18., team(t));
-        r.label(&format!("{count} / 6"), x, 143, 17., WHITE);
+        r.label(&format!("{count} / {}", TOWERS / 2), x, 143, 17., WHITE);
         r.label(
             if g.vulnerable(t) {
-                "核心暴露"
+                "水晶暴露"
             } else {
-                "核心保护"
+                "水晶保护"
             },
             x,
             168,
@@ -637,7 +676,8 @@ fn tactical(r: &Renderer, g: &Match, keyboard: bool) {
         r.label(name, 554, y - 7, 16., WHITE);
         r.label(perk, 554, y + 11, 13., GOLD);
     }
-    line(P(463., 373.), P(617., 373.), 1., fade(PAPER, 0.4));
+    r.label("金框为高地塔", 540, 365, 13., GOLD);
+    line(P(463., 377.), P(617., 373.), 1., fade(PAPER, 0.4));
     r.label(
         if keyboard {
             "空格继续"

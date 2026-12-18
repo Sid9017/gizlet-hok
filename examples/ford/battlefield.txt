@@ -1,13 +1,19 @@
 # Ground coordinates (east, south). Each route runs from teal to vermilion.
-bounds 980 940
-well -830 800  830 -800
-core -690 710  690 -710
-top -690 710  -780 500  -780 -150  -780 -425  -700 -600  -530 -720  -115 -720  435 -720  690 -710
-mid -690 710  -510 594  -325 380  -154 180  0 0  154 -180  325 -380  510 -594  690 -710
-bot -690 710  -435 720  115 720  530 720  700 600  780 425  780 150  780 -500  690 -710
-# Per lane: outer pair followed by inner pair. Even entries belong to teal.
-towers -862 -155  -150 -802  -862 355  345 -802
-towers -260 180  260 -180  -519 485  519 -485
-towers 150 802  862 155  -345 802  862 -355
+bounds 1372 1316
+well -1200 1145  1200 -1145
+core -940 890  940 -890
+# Teal ramp crests (north, diagonal, east). Red uses a half-turn.
+gates -1080 522  -725 675  -580 1015
+# Deck lift, approach length, half gate width, parapet radius.
+ramp 36 144  125 18
+# Position of each bridge along the river, half width.
+bridge 1280 66
+top -940 890  -1080 735  -1080 -420  -1060 -704  -973 -832  -811 -1015  -250 -1015  780 -1015  940 -890
+mid -940 890  -725 675  -535 485  -302 338  0 0  302 -338  535 -485  725 -675  940 -890
+bot -940 890  -780 1015  250 1015  811 1015  973 832  1060 704  1080 420  1080 -735  940 -890
+# Per lane: outer, inner and high-ground tower pairs. Teal first.
+towers -1162 -239  -220 -1097  -1162 185  194 -1097  -1162 592  650 -1097
+towers -260 180  260 -180  -538 389  538 -389  -832 665  832 -665
+towers 220 1097  1162 239  -194 1097  1162 -185  -650 1097  1162 -592
 # Two rabbit dens, two stags per side, shared river tortoise.
-camps -564 266  -217 532  -521 -188  168 431  564 -266  217 -532  521 188  -168 -431  314 269
+camps -811 181  -170 735  -631 -175  201 620  811 -181  170 -735  631 175  -201 -620  314 269

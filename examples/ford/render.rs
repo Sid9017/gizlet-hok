@@ -2,7 +2,7 @@ use crate::geometry::*;
 use crate::matchplay::*;
 use crate::nature::{Foliage, water};
 use crate::showcase::HEROES;
-use crate::terrain::map;
+use crate::terrain::{elevation, high_tower, map};
 use crate::{hud, spells};
 use r::{Camera3D, Color, Model, Texture2D, Vector2, Vector3};
 use raylib_sys as r;
@@ -56,12 +56,16 @@ pub fn flat(p: P) -> P {
     P(p.0, p.1 * 0.75)
 }
 
+// Keep the tactical projection and its ground markers in the same space.
+pub fn map_scale() -> f32 {
+    206. / map().bounds.0
+}
 pub struct Lens {
     pub center: P,
 }
 impl Lens {
     pub fn at(&self, p: P) -> P {
-        P(320., 240.) + flat(p - self.center)
+        P(320., 240. - 0.66144 * elevation(p)) + flat(p - self.center)
     }
     fn camera(&self) -> Camera3D {
         Camera3D {
@@ -98,6 +102,7 @@ pub struct Renderer {
     shrines: [Model; 2],
     wildlife: [Model; 3],
     guard: Model,
+    vanguard: Model,
     castle: Model,
     land: Model,
     pub portraits: r::RenderTexture2D,
@@ -293,6 +298,7 @@ impl Renderer {
             assets: root.to_owned(),
             card: Cell::new(None),
             guard: load_model(&root.join("guard.glb")),
+            vanguard: load_model(&root.join("vanguard.glb")),
             castle: load_model(&root.join("tower.glb")),
             land,
             portraits: unsafe { r::LoadRenderTexture(512, 512) },
@@ -443,12 +449,26 @@ impl Renderer {
             } else {
                 rgb(255, 143, 124)
             };
-            draw_model(self.shrines[0], map().core[t], 0., 0., 46., color);
-            draw_model(self.shrines[1], map().well[t], 0., 0., 85., color);
+            draw_model(
+                self.shrines[0],
+                map().core[t],
+                elevation(map().core[t]),
+                0.,
+                46.,
+                color,
+            );
+            draw_model(
+                self.shrines[1],
+                map().well[t],
+                elevation(map().well[t]),
+                0.,
+                85.,
+                color,
+            );
         }
         for (i, &pos) in map().towers.iter().enumerate() {
             if g.tower[i] > 0. {
-                draw_model(self.castle, pos, 0., 0., 23., WHITE);
+                draw_model(self.castle, pos, elevation(pos), 0., 23., WHITE);
             }
         }
         for c in &g.camps {
@@ -473,7 +493,7 @@ impl Renderer {
             let dst = r::LoadRenderTexture(1920, 1920);
             r::BeginTextureMode(dst);
             r::ClearBackground(INK);
-            self.overhead(g, 0., 2050.);
+            self.overhead(g, 0., map().bounds.0 * 2.09);
             r::EndTextureMode();
             let mut image = r::LoadImageFromTexture(dst.texture);
             r::ImageFlipVertical(&mut image);
@@ -498,7 +518,7 @@ impl Renderer {
             r::ClearBackground(INK);
         }
         if g.paused && !bare {
-            self.overhead(g, 475., 2280.);
+            self.overhead(g, 100. / map_scale(), 480. / map_scale());
         } else {
             self.landscape(g, cam, lens.center);
         }
@@ -517,7 +537,14 @@ impl Renderer {
                     rgb(255, 158, 132)
                 };
                 if visible(map().well[i]) {
-                    draw_model(self.shrines[1], map().well[i], 0., 0., 91., tint);
+                    draw_model(
+                        self.shrines[1],
+                        map().well[i],
+                        elevation(map().well[i]),
+                        0.,
+                        91.,
+                        tint,
+                    );
                 }
                 if g.core[i] > 0. && visible(map().core[i]) {
                     let hidden = g.units.iter().any(|u| {
@@ -532,7 +559,7 @@ impl Renderer {
                     draw_model(
                         self.shrines[0],
                         map().core[i],
-                        0.,
+                        elevation(map().core[i]),
                         g.time * 13.,
                         49.,
                         if hidden { fade(tint, 0.42) } else { tint },
@@ -560,7 +587,7 @@ impl Renderer {
                         draw_model(
                             self.wildlife[0],
                             c.pos + normal(c.face) * offset * 16. + c.face * (-15.),
-                            1. + 3. * bounce,
+                            elevation(c.pos) + 1. + 3. * bounce,
                             angle,
                             10.,
                             tint,
@@ -570,7 +597,7 @@ impl Renderer {
                 draw_model(
                     self.wildlife[c.kind],
                     c.pos,
-                    1. + bounce * [5., 1., 2.][c.kind],
+                    elevation(c.pos) + 1. + bounce * [5., 1., 2.][c.kind],
                     angle,
                     [17., 25., 37.][c.kind],
                     tint,
@@ -590,16 +617,24 @@ impl Renderer {
                 if g.tower[i] <= 0. || !visible(*site) {
                     continue;
                 }
+                let size = if high_tower(i) { 26. } else { 22. };
                 if obscures[i] {
                     unsafe {
                         r::rlDisableDepthMask();
                     }
-                    draw_model(self.castle, *site, 0., 0., 22., fade(WHITE, 0.32));
+                    draw_model(
+                        self.castle,
+                        *site,
+                        elevation(*site),
+                        0.,
+                        size,
+                        fade(WHITE, 0.32),
+                    );
                     unsafe {
                         r::rlEnableDepthMask();
                     }
                 } else {
-                    draw_model(self.castle, *site, 0., 0., 22., WHITE);
+                    draw_model(self.castle, *site, elevation(*site), 0., size, WHITE);
                 }
             }
             for mob in &g.army {
@@ -607,9 +642,13 @@ impl Renderer {
                     continue;
                 }
                 draw_model(
-                    self.guard,
+                    if mob.vanguard {
+                        self.vanguard
+                    } else {
+                        self.guard
+                    },
                     mob.pos,
-                    if water(mob.pos) { -2. } else { 0. },
+                    elevation(mob.pos) + if water(mob.pos) { -2. } else { 0. },
                     if mob.velocity.len() > 0.01 {
                         90. - mob.velocity.1.atan2(mob.velocity.0).to_degrees()
                     } else if mob.team == 0 {
@@ -617,7 +656,7 @@ impl Renderer {
                     } else {
                         -54.
                     },
-                    14.,
+                    if mob.vanguard { 22. } else { 14. },
                     if mob.team == 0 {
                         rgb(105, 207, 255)
                     } else {
@@ -649,7 +688,7 @@ impl Renderer {
                 };
                 self.field[u.hero].draw_at(
                     u.pos,
-                    lift - if water(u.pos) { 3.5 } else { 0. },
+                    elevation(u.pos) + lift - if water(u.pos) { 3.5 } else { 0. },
                     angle,
                     hero_scale(u.hero),
                     pose,
@@ -961,7 +1000,13 @@ impl Renderer {
 impl Drop for Renderer {
     fn drop(&mut self) {
         unsafe {
-            for model in [self.land, self.guard, self.castle, self.stream] {
+            for model in [
+                self.land,
+                self.guard,
+                self.vanguard,
+                self.castle,
+                self.stream,
+            ] {
                 release_model(model);
             }
             r::UnloadShader(self.edges);

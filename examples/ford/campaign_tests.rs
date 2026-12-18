@@ -76,7 +76,7 @@ fn both_teams_meet_on_every_lane_without_hitting_a_wall() {
         g.effects(1. / 30.);
         for m in &g.army {
             assert!(terrain::open(m.pos, terrain::SOLDIER), "{:?}", m.pos);
-            if m.hp < 52. {
+            if m.hp < m.max_hp() {
                 met[m.lane] = true;
             }
         }
@@ -104,8 +104,9 @@ fn a_tower_focuses_soldiers_and_stops_shooting_when_destroyed() {
 fn layered_gates_timeout_and_rematch_reset() {
     for team in 0..2 {
         let mut g = Match::start(9, false);
-        let outer = team + 4;
+        let outer = team + terrain::PER_LANE;
         let inner = outer + 2;
+        let gate = inner + 2;
         assert!(!g.exposed(inner) && !g.vulnerable(team));
         g.launch(
             Spell::Blast,
@@ -120,7 +121,13 @@ fn layered_gates_timeout_and_rematch_reset() {
         g.tower[outer] = 0.;
         g.step(0.03, Input::default());
         assert!(g.exposed(inner) && !g.vulnerable(team) && g.over.is_none());
+        assert!(!g.exposed(gate));
         g.tower[inner] = 0.;
+        assert!(g.exposed(gate) && !g.vulnerable(team));
+        g.launch(Spell::Blast, map().core[team], map().core[team], 1 - team);
+        g.effects(0.9);
+        assert_eq!(g.core[team], CORE_HP);
+        g.tower[gate] = 0.;
         assert!(g.vulnerable(team));
         g.core[team] = 1.;
         g.launch(Spell::Blast, map().core[team], map().core[team], 1 - team);
@@ -401,4 +408,106 @@ fn losing_a_lock_with_stick_held_does_not_redirect_to_another_ally() {
     g.control(input, 0.02);
     assert!(g.aim.is_none() && g.spells.is_empty());
     assert_eq!(g.units[0].cooldown[0], 0.);
+}
+
+#[test]
+fn only_the_lane_with_a_broken_gate_sends_a_vanguard_on_the_next_wave() {
+    for team in 0..2 {
+        for lane in 0..3 {
+            let mut g = Match::new(false);
+            let start = lane * terrain::PER_LANE + team;
+            for tier in 0..3 {
+                let current = start + 2 * tier;
+                assert!(g.exposed(current));
+                for next in (current + 2..start + terrain::PER_LANE).step_by(2) {
+                    assert!(!g.exposed(next));
+                    assert!(g.position(Target::Tower(next)).is_none());
+                }
+                assert!(!g.vulnerable(team));
+                // Drive the actual damage path for every tier.
+                let p = map().towers[current];
+                g.tower[current] = 1.;
+                g.fire(Source::Troop, p, Target::Tower(current), 1 - team, None, 9.);
+                g.effects(0.23);
+                assert_eq!(g.tower[current], 0.);
+            }
+            assert!(g.breached(team, lane) && g.vulnerable(team));
+            assert!(!g.vulnerable(1 - team));
+            assert!(!g.army.iter().any(|m| m.vanguard));
+            for _ in 0..2 {
+                g.army.clear();
+                g.spawn();
+                assert_eq!(g.army.len(), 18);
+                let v: Vec<_> = g.army.iter().filter(|m| m.vanguard).collect();
+                assert_eq!(v.len(), 1);
+                assert_eq!((v[0].team, v[0].lane), (1 - team, lane));
+                assert!(v[0].hp > SOLDIER_HP && v[0].damage() > 9.);
+            }
+            g.over = Some(1);
+            g.step(
+                0.01,
+                Input {
+                    start: true,
+                    ..Default::default()
+                },
+            );
+            assert!(!g.army.iter().any(|m| m.vanguard));
+            assert!(!g.vulnerable(team));
+        }
+    }
+}
+
+#[test]
+fn both_forts_have_room_to_fight_outside_the_fountain() {
+    let g = Match::new(false);
+    let reach = g.units.iter().map(Unit::range).fold(0., f32::max);
+    for t in 0..2 {
+        let w = map().well[t];
+        let c = map().core[t];
+        let gap = (w - c).len();
+        assert!((350. ..=380.).contains(&gap));
+        assert!(gap - 107. > reach + 49.);
+        for j in 0..10 {
+            let theta = TAU * j as f32 / 10.;
+            let p = c + P(theta.cos(), theta.sin()) * 154.;
+            assert!(terrain::open(p, HERO));
+            assert_eq!(terrain::elevation(p), terrain::elevation(c));
+            assert!((w - p).len() > 107.);
+        }
+    }
+}
+
+#[test]
+fn each_captain_walks_through_the_opposite_gate_and_hits_the_core() {
+    for team in 0..2 {
+        for lane in 0..3 {
+            let mut g = Match::new(false);
+            g.tower.fill(0.);
+            for u in &mut g.units {
+                u.hp = 0.;
+            }
+            g.army.clear();
+            g.spawn();
+            g.army
+                .retain(|m| m.team == team && m.lane == lane && m.vanguard);
+            assert_eq!(g.army.len(), 1);
+            let mut crossed = false;
+            for _ in 0..1750 {
+                g.update_army(1. / 30.);
+                g.effects(1. / 30.);
+                let p = g.army[0].pos;
+                crossed |= terrain::elevation(p) == 0.;
+                if g.core[1 - team] < CORE_HP {
+                    break;
+                }
+            }
+            assert!(crossed);
+            assert!(
+                g.core[1 - team] < CORE_HP,
+                "lane {lane} team {team} at {:?}",
+                g.army[0].pos
+            );
+            assert!(terrain::elevation(g.army[0].pos) > 0.);
+        }
+    }
 }

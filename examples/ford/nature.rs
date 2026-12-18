@@ -6,7 +6,8 @@ use std::{cell::RefCell, path::Path};
 pub fn water(p: P) -> bool {
     let along = p.dot(P(0.76, 0.65)) / 1.0001;
     let width = 66. + 7. * (along * 0.023).sin() + 3. * (along * 0.047).cos();
-    p.dot(P(0.65, -0.76)).abs() < width && (along.abs() - 922.).abs() > 65.
+    let bridge = crate::terrain::map().bridge;
+    p.dot(P(0.65, -0.76)).abs() < width && (along.abs() - bridge.0).abs() > bridge.1
 }
 
 pub struct Plant {
@@ -131,7 +132,7 @@ impl Habitat {
 
 // One RGBA texel per independent bend cell. Keep the dense geometry in
 // static vertex buffers and stream a small motion table, even on a full lane.
-const SIDE: usize = 64;
+const SIDE: usize = 128;
 fn motion(p: &Plant) -> r::Color {
     let encode = |offset: f32| (128. + 4. * offset).round() as u8;
     r::Color {
@@ -351,7 +352,9 @@ mod tests {
 #[test]
 fn stone_bridges_keep_feet_out_of_water() {
     for side in [-1., 1.] {
-        assert!(!water(P(0.76, 0.65) * (side * 922.)));
+        assert!(!water(
+            P(0.76, 0.65) * (side * crate::terrain::map().bridge.0)
+        ));
     }
     assert!(water(P::default()));
 }

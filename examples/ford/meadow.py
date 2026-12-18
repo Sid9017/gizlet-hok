@@ -6,6 +6,7 @@ from random import Random
 import models as tools
 from mathutils import Vector as V
 
+from citadel import reserved
 from lanes import margin
 
 
@@ -121,11 +122,11 @@ class Floodplain:
     def banks(self, add):
         # Short transverse sections preserve the narrow wet margin and worn
         # edge of the path without a second nearly coplanar road surface.
-        steps = [0, 2.8, 5, 8, 12, 17, 24] + list(range(32, 1350, 14)) + [1400, 1500, 1660, 1890]
+        steps = [0, 2.8, 5, 8, 12, 17, 24] + list(range(32, 1850, 16)) + [1900, 2000, 2120, 2320]
         for sign in (-1, 1):
             m = tools.Surface()
             rows = []
-            for j in range(-152, 153):
+            for j in range(-189, 190):
                 t = j * 12.0
                 row = []
                 for gap in steps:
@@ -148,11 +149,11 @@ class Floodplain:
         rng = Random(24891)
         # Independent bend cells, grouped into meshes below the 16-bit GLB
         # index limit. Each tile remains separately selectable in Blender.
-        for ix in range(-5, 5):
-            for iy in range(-5, 5):
+        for ix in range(-7, 7):
+            for iy in range(-7, 7):
                 m = tools.Surface()
                 uv = []
-                n = 10 if max(abs(ix + 0.5), abs(iy + 0.5)) < 2 else 6
+                n = 10 if max(abs(ix + 0.5), abs(iy + 0.5)) < 2 else 5
                 pitch = 210 / n
                 for a in range(n):
                     for b in range(n):
@@ -160,7 +161,7 @@ class Floodplain:
                         cy = iy * 210 + pitch * (b + 0.5) + rng.uniform(-2, 2)
                         t = (0.76 * cx - 0.65 * cy) / 1.0001
                         w = (0.65 * cx + 0.76 * cy) / 1.0001
-                        if abs(w) < shore(t) - 11 or distance(t, w) < -29:
+                        if reserved(cx, -cy, 14) or abs(w) < shore(t) - 11 or distance(t, w) < -29:
                             continue
                         edge = fade(-16, 21, distance(t, w))
                         start = len(m.points)

@@ -161,7 +161,7 @@ fn submit(vertices: &[Vertex]) {
             r::rlBegin(r::RL_TRIANGLES as i32);
             for &Vertex(pos, c) in block {
                 r::rlColor4ub(c.r, c.g, c.b, c.a);
-                r::rlVertex3f(pos.p.0, pos.h, pos.p.1);
+                r::rlVertex3f(pos.p.0, pos.h + crate::terrain::elevation(pos.p), pos.p.1);
             }
             r::rlEnd();
         }

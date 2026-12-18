@@ -1,20 +1,25 @@
 //! Three mirrored waves and role-based bots share the same objective gates.
 use super::*;
-use terrain::{SOLDIER, along_lane, navigate, route};
+use terrain::{PER_LANE, SOLDIER, along_lane, navigate, route};
 
 impl Match {
+    // Each lane is stored from outside to inside, with one pair per tier.
     pub fn exposed(&self, i: usize) -> bool {
-        self.tower[i] > 0. && (i % 4 < 2 || self.tower[i - 2] <= 0.)
+        let outer = i / PER_LANE * PER_LANE + side(i);
+        self.tower[i] > 0. && (outer..i).step_by(2).all(|k| self.tower[k] <= 0.)
+    }
+    pub fn breached(&self, team: usize, lane: usize) -> bool {
+        let start = lane * PER_LANE + team;
+        (start..start + PER_LANE)
+            .step_by(2)
+            .all(|i| self.tower[i] <= 0.)
     }
     pub fn vulnerable(&self, team: usize) -> bool {
-        (0..3).any(|lane| {
-            let outer = lane * 4 + team;
-            self.tower[outer] <= 0. && self.tower[outer + 2] <= 0.
-        })
+        (0..3).any(|lane| self.breached(team, lane))
     }
     pub(super) fn siege_scale(&self, team: usize, p: P) -> f32 {
-        // Reinforced waves break stalemates after the first two minutes.
-        let pressure = 1. + ((self.time - 120.) / 155.).clamp(0., 1.) * 1.4;
+        // Ramp up siege damage as the first outer towers fall.
+        let pressure = 1. + ((self.time - 100.) / 170.).clamp(0., 1.) * 2.;
         if self
             .army
             .iter()
@@ -42,7 +47,9 @@ impl Match {
             for lane in 0..3 {
                 let path = route(lane, team);
                 let dir = (path[1] - path[0]).unit();
+                let breached = self.breached(1 - team, lane);
                 for j in 0..3 {
+                    let vanguard = breached && j == 2;
                     self.serial += 1;
                     self.army.push(Footman {
                         serial: self.serial,
@@ -51,7 +58,8 @@ impl Match {
                         waypoint: 1,
                         pos: path[0] + dir * (65. + j as f32 * 24.),
                         velocity: P::default(),
-                        hp: 52.,
+                        vanguard,
+                        hp: if vanguard { VANGUARD_HP } else { SOLDIER_HP },
                         shield: if self.escort[team] { 34. } else { 0. },
                         next: 0.15,
                     });
@@ -92,7 +100,7 @@ impl Match {
             if let Some(t) = target {
                 if self.army[i].next <= 0. {
                     self.army[i].next = 1.12;
-                    self.fire(Source::Troop, p, t, team, None, 9.);
+                    self.fire(Source::Troop, p, t, team, None, self.army[i].damage());
                 }
             } else {
                 let m = &mut self.army[i];
@@ -101,8 +109,8 @@ impl Match {
                     m.waypoint += 1;
                 }
                 let d = road[m.waypoint] - p;
-                let shift = d.unit() * (dt * 68.).min(d.len());
-                m.pos = motion(p, shift, SOLDIER, false);
+                let shift = d.unit() * (dt * 90.).min(d.len());
+                m.pos = motion(p, shift, if m.vanguard { 20. } else { SOLDIER }, false);
                 m.velocity = m.pos - p;
             }
         }
@@ -194,6 +202,32 @@ impl Match {
         }
     }
 
+    // When a lane is pushing deep, escort its leading soldier. Once a
+    // gate falls the advance runs through that entrance, not a guarded one.
+    fn rally(&self, team: usize) -> Option<(usize, P)> {
+        let enemy = 1 - team;
+        (0..3)
+            .filter_map(|lane| {
+                let start = lane * PER_LANE + enemy;
+                let tower = (start..start + PER_LANE)
+                    .step_by(2)
+                    .find(|&i| self.exposed(i));
+                let objective = tower.map_or(map().core[enemy], |i| map().towers[i]);
+                let front = self
+                    .army
+                    .iter()
+                    .filter(|m| m.team == team && m.lane == lane && m.hp > 0.)
+                    .min_by_key(|m| (objective - m.pos).len() as i32)?;
+                let gap = (front.pos - objective).len();
+                let tier = tower.map_or(3, |i| (i - start) / 2);
+                if gap > 980. || tier == 0 {
+                    return None;
+                }
+                Some((lane, front.pos, tier, gap))
+            })
+            .min_by_key(|&(_, _, tier, gap)| (3 - tier) * 550 + gap as usize)
+            .map(|(lane, p, _, _)| (lane, p))
+    }
     // Decide a destination at most six times per second. Collision and the
     // displayed movement stay continuous between decisions.
     fn objective(&self, id: usize) -> P {
@@ -257,14 +291,32 @@ impl Match {
             };
             return motion(p, away * (f.spell.radius() + 31.), HERO, true);
         }
-        // Once a lane is open, nearby attackers converge on the core.
-        if self.vulnerable(enemy)
-            && ((map().core[enemy] - p).len() < 635. || matches!(u.hero, 8 | 9 | 2 | 7))
-        {
+        let free = self.vulnerable(enemy);
+        if free && (p - map().core[enemy]).len() < 575. {
             if (map().core[enemy] - p).len() < u.range() * 0.87 {
                 return p;
             }
             return map().core[enemy];
+        }
+        // Roamers reinforce the wave first. The tank joins later to absorb
+        // shots on the ramp. Defenders return on the closest safe path.
+        if self.time > 110. {
+            if self.vulnerable(team)
+                && self.fighter_at(team, map().core[team], 500.).is_some()
+                && matches!(u.hero, 1 | 4 | 0 | 3)
+                && (p - map().core[team]).len() > 340.
+            {
+                return map().core[team];
+            }
+            if (free || self.time > 220. || matches!(u.hero, 2 | 7 | 8 | 9))
+                && let Some((chosen, lead)) = self.rally(team)
+            {
+                lane = chosen;
+                camp = None;
+                if (lead - p).len() > 205. && self.closest(id, false, 140., None).is_none() {
+                    return lead;
+                }
+            }
         }
         if let Some(i) = camp {
             let dest = self.camps[i].pos;
@@ -308,7 +360,7 @@ impl Match {
             && !self.vulnerable(enemy)
             && let Some(i) = (enemy..TOWERS).step_by(2).find(|&i| self.exposed(i))
         {
-            return along_lane(i / 4, team, map().towers[i], 0.);
+            return along_lane(i / PER_LANE, team, map().towers[i], 0.);
         }
         objective
     }

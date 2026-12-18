@@ -35,6 +35,7 @@ def margin(x, z):
 
 
 def outskirts(add, plain):
+    from citadel import reserved
     from crossing import slab
 
     rng = Random(1532)
@@ -47,7 +48,7 @@ def outskirts(add, plain):
             for i in range(round(length / 24)):
                 d = (i + 0.5) * length / round(length / 24)
                 px, py = x + d * a, -z + d * b
-                if name == "mid" and hypot(px, py) < 491:
+                if reserved(px, -py, 9) or (name == "mid" and hypot(px, py) < 491):
                     continue
                 if abs(px * 0.65 + py * 0.76) < 89:
                     continue
@@ -76,7 +77,7 @@ def outskirts(add, plain):
         m = tools.Surface()
         for row in range(-6, 7):
             # Low stone bridges with a painted vermilion rail and gilded finials.
-            t, w = side * 922, row * 16
+            t, w = side * LAYOUT["bridge"][0][0], row * 16
             p = V((0.76 * t + 0.65 * w, -0.65 * t + 0.76 * w, 0))
             u = V((0.76, -0.65, 0))
             axis = V((0.65, 0.76, 0))
@@ -111,7 +112,7 @@ def outskirts(add, plain):
             radius = {"well": 92, "core": 62, "towers": 38, "camps": 53}[kind]
             plain.reserve(x, -z, radius)
             plain.shadow(x + 6, -z - 9, radius * 1.23, radius, 0.48)
-            if kind == "camps":
+            if kind == "camps" or reserved(x, z):
                 continue
             m = tools.Surface()
             for k in range(12):

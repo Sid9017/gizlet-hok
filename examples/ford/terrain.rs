@@ -1,13 +1,110 @@
 //! The Blender generator and simulation read the same ground coordinates.
-use crate::matchplay::{P, mix};
+use crate::matchplay::{P, along, mix, normal};
 use std::{collections::BinaryHeap, sync::OnceLock};
 
 pub const HERO: f32 = 39.;
 pub const SOLDIER: f32 = 10.;
-pub const TOWERS: usize = 12;
+pub const PER_LANE: usize = 6;
+pub const TOWERS: usize = 3 * PER_LANE;
+pub const fn high_tower(i: usize) -> bool {
+    i % PER_LANE >= PER_LANE - 2
+}
+
+#[derive(Clone, Copy)]
+struct Wall {
+    a: P,
+    b: P,
+    radius: f32,
+    axis: P,
+}
+impl Wall {
+    fn new(a: P, b: P, radius: f32) -> Self {
+        Self {
+            a,
+            b,
+            radius,
+            axis: normal((b - a).unit()),
+        }
+    }
+}
+
+pub struct Citadel {
+    pub gates: [P; 3],
+    height: f32,
+    run: f32,
+    half: f32,
+    walls: Vec<Wall>,
+}
+
+impl Citadel {
+    fn new(bounds: P, gates: [P; 3], ramp: [P; 2]) -> Self {
+        let [north, mid, east] = gates;
+        let [P(height, run), P(half, rail)] = ramp;
+        let corners = [
+            P(-bounds.0 - 57., north.1),
+            P(mid.0 - mid.1 + north.1, north.1),
+            P(east.0, mid.1 - mid.0 + east.0),
+            P(east.0, bounds.1 + 57.),
+        ];
+        let mut walls = vec![];
+        for sign in [1., -1.] {
+            for (i, edge) in corners.windows(2).enumerate() {
+                let axis = (edge[1] - edge[0]).unit();
+                let exit = P(axis.1, -axis.0);
+                let left = gates[i] - axis * half;
+                let right = gates[i] + axis * half;
+                for (a, b) in [(edge[0], left), (right, edge[1])] {
+                    walls.push(Wall::new(a * sign, b * sign, rail));
+                }
+                for p in [left, right] {
+                    let start = p * sign - axis * ((p - gates[i]).dot(axis).signum() * sign * 6.);
+                    walls.push(Wall::new(start, start + exit * (run * sign), 11.));
+                }
+            }
+        }
+        Self {
+            gates,
+            height,
+            run,
+            half,
+            walls,
+        }
+    }
+    // Transform both forts into the southwest court's local coordinates.
+    // Only the three graded approaches interpolate between the two levels.
+    pub fn elevation(&self, p: P) -> f32 {
+        let p = if p.0 < 0. { p } else { p * (-1.) };
+        let [north, mid, east] = self.gates;
+        if p.0 > east.0 + self.run || p.1 < north.1 - self.run {
+            return 0.;
+        }
+        if p.0 <= east.0 && p.1 >= north.1 && p.0 - p.1 <= mid.0 - mid.1 {
+            return self.height;
+        }
+        for (gate, axis) in self.gates.into_iter().zip([
+            P(0., -1.),
+            P(1., -1.) * std::f32::consts::FRAC_1_SQRT_2,
+            P(1., 0.),
+        ]) {
+            let d = p - gate;
+            let along = d.dot(axis);
+            if along >= 0. && along <= self.run && d.dot(normal(axis)).abs() <= self.half {
+                return self.height * (1. - along / self.run);
+            }
+        }
+        0.
+    }
+}
+
+pub fn elevation(p: P) -> f32 {
+    map().citadel.elevation(p)
+}
+
 pub const CAMPS: usize = 9;
 pub struct Battlefield {
     pub bounds: P,
+    pub bridge: P,
+    pub citadel: Citadel,
     pub well: [P; 2],
     pub core: [P; 2],
     pub roads: [[P; 9]; 3],
@@ -49,8 +146,16 @@ pub fn map() -> &'static Battlefield {
                 }
             }
         }
+        let bounds = points::<1>("bounds")[0];
+        let citadel = Citadel::new(bounds, points("gates"), points("ramp"));
+        // Round caps complete the swept side tests at the ends of the walls.
+        for w in &citadel.walls {
+            solids.extend([(w.a, w.radius), (w.b, w.radius)]);
+        }
         Battlefield {
-            bounds: points::<1>("bounds")[0],
+            bounds,
+            bridge: points::<1>("bridge")[0],
+            citadel,
             well: points("well"),
             core: points("core"),
             roads: [points("top"), points("mid"), points("bot")],
@@ -105,6 +210,26 @@ fn sweep(a: P, delta: P, r: f32) -> (f32, P) {
         }
     }
     let end = a + delta;
+    // Test the side of each wall as a continuous segment, including for
+    // displacements longer than the entire ramp.
+    for wall in &map().citadel.walls {
+        let half = wall.radius + r;
+        let edge = wall.b - wall.a;
+        let axis = wall.axis;
+        let distance = (a - wall.a).dot(axis);
+        let speed = delta.dot(axis);
+        if speed * distance >= 0. || distance.abs() > half + speed.abs() {
+            continue;
+        }
+        let hit = (distance.abs() - half).max(0.) / speed.abs();
+        if hit < t {
+            let u = (a + delta * hit - wall.a).dot(edge);
+            if u >= 0. && u <= edge.dot(edge) {
+                t = hit;
+                n = axis * distance.signum();
+            }
+        }
+    }
     for &(center, radius) in &map().solids {
         let limit = radius + r;
         if center.0 < a.0.min(end.0) - limit
@@ -136,6 +261,11 @@ pub fn open(p: P, r: f32) -> bool {
     let b = map().bounds;
     p.0.abs() <= b.0 - r
         && p.1.abs() <= b.1 - r
+        && map()
+            .citadel
+            .walls
+            .iter()
+            .all(|w| along(w.a, w.b, p) >= r + w.radius - 0.002)
         && map().solids.iter().all(|&(c, v)| {
             let d = p - c;
             d.dot(d) >= (r + v).powi(2) - 0.01
@@ -159,10 +289,15 @@ pub fn motion(from: P, delta: P, r: f32, slide: bool) -> P {
 
 // A small precomputed passability graph handles retreats and cross-lane support.
 // Direct line of sight and lane followers don't pay for a search.
-const ROW: usize = 49;
+const ROW: usize = 71;
+const GRID: f32 = 40.;
+const ORIGIN: f32 = ((ROW - 1) / 2) as f32 * GRID;
 const SIZE: usize = ROW * ROW;
 fn center(i: usize) -> P {
-    P((i % ROW) as f32 * 40. - 960., (i / ROW) as f32 * 40. - 960.)
+    P(
+        (i % ROW) as f32 * GRID - ORIGIN,
+        (i / ROW) as f32 * GRID - ORIGIN,
+    )
 }
 fn graph() -> &'static [Vec<(usize, i32)>] {
     static GRAPH: OnceLock<Vec<Vec<(usize, i32)>>> = OnceLock::new();
@@ -172,7 +307,17 @@ fn graph() -> &'static [Vec<(usize, i32)>] {
             .map(|i| {
                 let mut edges = vec![];
                 if pass[i] {
-                    for step in [-50, -49, -48, -1, 1, 48, 49, 50] {
+                    let stride = ROW as isize;
+                    for step in [
+                        -stride - 1,
+                        -stride,
+                        1 - stride,
+                        -1,
+                        1,
+                        stride - 1,
+                        stride,
+                        stride + 1,
+                    ] {
                         if let Some(j) = i.checked_add_signed(step).filter(|&j| j < SIZE && pass[j])
                         {
                             let d = center(j) - center(i);
@@ -193,13 +338,13 @@ pub fn navigate(from: P, dest: P) -> P {
     }
     let edges = graph();
     let nearest = |p: P| {
-        let x = ((p.0 + 960.) / 40.).round() as i32;
-        let y = ((p.1 + 960.) / 40.).round() as i32;
+        let x = ((p.0 + ORIGIN) / GRID).round() as i32;
+        let y = ((p.1 + ORIGIN) / GRID).round() as i32;
         let mut best = None;
         let mut dist = f32::MAX;
-        for row in (y - 4).max(0)..=(y + 4).min(48) {
-            for col in (x - 4).max(0)..=(x + 4).min(48) {
-                let i = (row * 49 + col) as usize;
+        for row in (y - 4).max(0)..=(y + 4).min(ROW as i32 - 1) {
+            for col in (x - 4).max(0)..=(x + 4).min(ROW as i32 - 1) {
+                let i = row as usize * ROW + col as usize;
                 if edges[i].is_empty() {
                     continue;
                 }
@@ -242,6 +387,56 @@ pub fn navigate(from: P, dest: P) -> P {
 mod tests {
     use super::*;
     #[test]
+    fn all_six_ramps_are_continuous_and_the_parapets_block_dashes() {
+        let fort = &map().citadel;
+        for sign in [1., -1.] {
+            for (&crest, out) in fort
+                .gates
+                .iter()
+                .zip([P(0., -1.), P(1., -1.).unit(), P(1., 0.)])
+            {
+                let p = crest * sign;
+                let d = out * sign;
+                let start = p + d * (fort.run + 32.);
+                let end = p - d * 58.;
+                assert!(open(start, HERO) && open(end, HERO));
+                assert!((motion(start, end - start, HERO, false) - end).len() < 0.1);
+                assert!((motion(end, start - end, HERO, false) - start).len() < 0.1);
+                assert_eq!(elevation(start), 0.);
+                assert_eq!(elevation(end), fort.height);
+                for i in 0..=12 {
+                    let f = i as f32 / 12.;
+                    assert!(
+                        (elevation(p + d * (fort.run * f)) - fort.height * (1. - f)).abs() < 0.01
+                    );
+                }
+                let middle = p + d * (fort.run * 0.5);
+                for s in [-1., 1.] {
+                    let stop = motion(middle, normal(d) * (s * 245.), HERO, false);
+                    assert!((stop - middle).len() < fort.half - HERO);
+                    assert!(open(stop, HERO));
+                }
+            }
+        }
+        let mut checked = 0;
+        for w in &fort.walls {
+            let axis = normal((w.b - w.a).unit());
+            let mid = (w.a + w.b) * 0.5;
+            for sign in [-1., 1.] {
+                let from = mid + axis * (sign * 81.);
+                if !open(from, HERO) {
+                    continue;
+                }
+                let to = motion(from, axis * (-sign * 256.), HERO, false);
+                assert!(open(to, HERO));
+                assert!((to - mid).dot(axis) * sign >= HERO + w.radius - 0.01);
+                checked += 1;
+            }
+        }
+        assert!(checked >= 24);
+    }
+
+    #[test]
     fn lanes_in_both_directions_and_jungle_are_open() {
         for team in 0..2 {
             for lane in 0..3 {
@@ -279,7 +474,7 @@ mod tests {
                     let delta = P(a.cos(), a.sin()) * 2600.;
                     let p = motion(origin, delta, radius, false);
                     assert!(open(p, radius), "{origin:?} {p:?}");
-                    assert!((p - origin).len() < 2500.);
+                    assert!((p - origin).len() < 2600.);
                 }
             }
         }

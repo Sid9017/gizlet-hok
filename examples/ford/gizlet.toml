@@ -3,7 +3,7 @@ name = "Moonford"
 kind = "app"
 category = "game"
 subcategories = ["action"]
-version = "0.3.0"
+version = "0.3.1"
 runtime = 1
 description = "Choose one of ten heroes and lead a five-hero team across three lanes to break the enemy core."
 color = "#29685c"
@@ -12,7 +12,7 @@ icon = "assets/icon.png"
 [names]
 zh-CN = "星渡河谷"
 [descriptions]
-zh-CN = "十位英雄，三路交锋。带领四名队友争夺野区、护送兵线，攻破敌方核心。"
+zh-CN = "十位英雄，三路交锋。带领四名队友争夺野区、护送兵线，攻上高地摧毁水晶。"
 [[packages]]
 target = "aarch64-unknown-linux-gnu"
 tier = "lite"

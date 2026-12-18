@@ -7,6 +7,7 @@ import bpy
 import models as tools
 from mathutils import Vector as V
 
+import citadel
 from crossing import LAMPS, gate, lanterns, pave
 from lanes import outskirts
 from meadow import Floodplain, point, shore
@@ -116,8 +117,8 @@ def make(base, finish, soft):
     for river in [False, True]:
         m = tools.Surface()
         rows = []
-        for j in range(457):
-            t = (j - 228) * 8.0
+        for j in range(569):
+            t = (j - 284) * 8.0
             width = shore(t) + 1.0
             row = []
             for edge, c in [
@@ -147,7 +148,7 @@ def make(base, finish, soft):
             uv = obj.data.uv_layers.new(name="Flow")
             for loop in obj.data.loops:
                 k = loop.vertex_index
-                uv.data[loop.index].uv = (k // 10 / 456, 1 - k % 10 / 9)
+                uv.data[loop.index].uv = (k // 10 / 568, 1 - k % 10 / 9)
 
     def crag(x, y, w, h, back=False):
         m = tools.Surface()
@@ -212,6 +213,7 @@ def make(base, finish, soft):
                 rng.uniform(0.25, 0.39) * radius,
                 rng.uniform(14, 32),
             )
+    citadel.build(add, plain)
     outskirts(add, plain)
     plain.banks(add)
     pave(add, plain)
@@ -305,8 +307,8 @@ def make(base, finish, soft):
                     m.faces.append((heart, edge[k - 1], edge[k]))
                 if row == 1:
                     # A few peripheral leaves beneath the denser flowers.
-                    for s in [-1, 1]:
-                        p = q + tangent * (s * span * 0.58) + normal * span * 0.6
+                    for direction in [-1, 1]:
+                        p = q + tangent * (direction * span * 0.58) + normal * span * 0.6
                         m.sweep(
                             [q, p, p - axis * span * 0.73],
                             [0.42, 0.362 * span, 0.12],
@@ -324,7 +326,7 @@ def make(base, finish, soft):
         )
 
     plain.grasses(add, anchors)
-    assert 0 < len(anchors) <= 4096
+    assert 0 < len(anchors) <= 128 * 128
     (base / "roots.txt").write_text("\n".join(f"{x:.3f} {z:.3f} {t}" for x, z, t in anchors) + "\n")
     compose(objects)
     bpy.ops.wm.save_as_mainfile(filepath=str(base / "art/valley.blend"), compress=True)

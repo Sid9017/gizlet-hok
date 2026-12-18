@@ -168,3 +168,4 @@ if not any(mode in sys.argv for mode in ("cast", "roster")):
 
     garden.make(BASE, finish, soft)
     sanctuaries.build(finish, soft)
+    sanctuaries.vanguard(finish, soft)
