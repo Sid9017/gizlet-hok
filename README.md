@@ -1,108 +1,20 @@
-# 星渡河谷 · Moonford
+# Emerald Gorge (`gizlet-hok` · 翠灵峡谷)
 
-首次构建前请安装 [Git LFS](https://git-lfs.com/)，在仓库中运行 `git lfs install --local` 和 `git lfs pull`。Blender 源文件、GLB 模型及 PNG、JPEG 图片由 Git LFS 管理。可用 `git lfs fsck` 校验资源。
+Rebooted handheld-first 5v5 MOBA built in Rust + `raylib-sys 6.0` + `gizlet-device-input`, targeting Desktop OpenGL 3.3 (60 FPS), Gizlet OS R36S/R36Max2 GLES 3.0 (30 FPS, 640×480), and WebGL 2.
 
-运行 `./scripts/dev.sh ford run` 进入三路 5v5。网页构建后，双击 `dist/moonford.html` 即可离线玩。项目保留了早期的[裂隙守望](#裂隙守望)和它的独立启动命令。
+## Milestone 1 Scope (Implemented)
 
-演示期间按 `U` 或掌机 `Y` 打开选人页，左右切换英雄，按空格或 `A` 出战。也可直接确认，默认使用星弦。玩家和四名 AI 队友对抗五名 AI 对手。十位英雄同时上阵，每队各有坦克、射手、法师、辅助和刺客。
+- **128m × 128m Playable (+ 168m × 168m Scenic) Big Map**: Southwest Blue Primal Ancient Forest Nature vs Northeast Red Steam-Forge Industrial Machinery, central 11.0m jade river with animated caustics & shoreline foam, three 10.5m lanes, `+1.8m` high-ground bases with 3 ramps each, 18 symmetrical towers (`8.2m` range), 4 mercenary camps, and 2 river boss pits.
+- **Pure-Matte Storybook Gouache Pipeline (`Sid9017/element` Reuse)**: Zero specular highlights, Cycles AO in alpha, warm sunlit planes & cool cerulean shadows, 31 directly reused `element` Tripo GLB props + 6 seamless gouache terrain textures, plus 21 catalog-driven Milestone 1 architectural stand-ins ready for zero-code Tripo GLB drop-in.
+- **Reused Grass System & 22 MOBA Tall-Grass Stealth Bushes**: Ordinary ankle-high meadow (`0.25–0.42m`) + 22 symmetrical shoulder-high stealth bushes (`1.35–1.65m`, `SoftFoliage` zero collision, live hero-foot grass parting, instant stealth entry/reveal state machine).
+- **Stride-Locked Walkable Explorer & Live 3D Hero Select Stage**: `stride_phase += (speed / full_stride) * dt`, `Y` Mount (`+30%`), `X` camera cycle (`48.7°` MOBA Play / Full Map Overview / Live 3D Hero Select Stage / Red Forge Close-up), `Start` 4:3 R36S viewport overlay.
+- **Automated WPE & Headless Unit Tests**: Validates map symmetry, ramp continuity, 22-bush stealth rules, prop grounding, and 50-hero / 10-starter data invariants.
 
-## 三路战场
+## Commands
 
-青方星泉在西南，朱方星泉在东北。全图宽 2744、纵深 2632，双方各有一座抬高的城池。高地的草地与土路通过三处土坡连接兵道。城墙由石块错缝垒砌，双方共用原木、灰石和水晶材质，阵营可从血条和小地图辨认。城内的星泉与水晶相隔约 364 个单位，守方需要走出回血区才能用普攻击中水晶附近的敌人。[Blender 河谷场景](examples/ford/art/valley.blend)保留了中央浅滩、草木回弹和水面波纹。对抗路经过西北石桥，发育路经过东南石桥。
-
-每方九座塔，每路依次攻打外塔、内塔和高地塔。三条坡道通往水晶广场，城墙和坡道两侧的护栏会挡住行走与突进。按 `P` 或掌机 Start 暂停查看全图，金框标出高地塔，地图还显示双方剩余塔数、水晶状态和野怪刷新时间。
-
-每 12 秒各路出三名小兵。防御塔优先攻击小兵，带兵攻城有伤害加成，100 秒后加成逐渐提高。拆完同一路三座塔即可攻击敌方水晶。从下一波开始，该路每波的领头兵升级为超级兵，生命值从 52 提高到 148，普攻伤害从 9 提高到 21。其他两路保持各自的推塔进度。
-
-回己方星泉可以恢复生命，阵亡后在星泉复活。摧毁敌方水晶即胜。七分钟后依次比较水晶血量、剩余防御塔总血量、击杀数，全部相同则为平局。
-
-双方各有两个莓团兔营地和两个苍角鹿营地，河道东南还有一只莲背鼋。击败兔群回复生命，击败鹿暂时获得脱战加速。击败莲背鼋后，己方下一波三路小兵获得护盾。野怪离营太远会归位回满血。
-
-| 操作 | R36S | 默认键盘 |
-| --- | --- | --- |
-| 移动 | 左摇杆或方向键 | WASD 或方向键 |
-| 确认、普攻 | A | 空格 |
-| 四个主动技能、图鉴试招 | L1、L2、R1、R2 | Q、Z、E、C |
-| 手动瞄准 | 右摇杆 | R、F 上下，可同时按 A、D 斜瞄 |
-| 切换目标或立绘、取消施法 | X、B | I、J |
-| 选人或图鉴、暂停看全图、回到演示 | Y、Start、Select | U、P、O |
-
-按住技能键瞄准，松开施放。目标失效或取消时不会进入冷却。援护、净化和结线只锁定队友。晴鸢需先放纸燕才能收线，墨狸需先绘狸才能换影。手动瞄准后松杆会保留方向，星潮阵还可以按摇杆幅度控制距离。闪身遇到山墙或塔基会提前停下。
-
-### 战场技能
-
-长按技能时，回月刃的残影会沿往返轨迹向前飞，星潮阵会在落点生成晶簇，掠影用飞燕标出可抵达的位置，双星螺旋会显出两条灵兽的飞行路径。掠影被完全挡住时，飞燕会变成火色。自动锁定的目标两侧会出现金色标记。松开释放，取消键放弃施法。
-
-烬锋的烈焰地缝先翻起岩片，再分两次喷火。朔风施放潮声疗愈时，水叶展开，双鱼从水面跃起。青羽施放荆棘震荡时，先钻出红芽，再长出带刺藤蔓。实际命中时才会产生碎片或治疗反馈。
-
-在 macOS 上可单独输出七个技能的固定机位回放。每招 90 帧，共 630 张画面和一段 24 kHz 单声道 16 位小端音频。加上 `FORD_STILLS=1` 可只导出每招的四个检查帧。
-
-```sh
-FORD_CASTS=1 ./scripts/dev.sh ford run --review /path/to/output
+```bash
+./scripts/dev.sh test        # Run all headless simulation, hero, and WPE tests
+./scripts/dev.sh run         # Launch live 3D Emerald Gorge explorer
+./scripts/dev.sh shots       # Render 6 real 3D verification screenshots to dist/shots/
+./scripts/dev.sh build       # Release build
 ```
-
-### 英雄图鉴
-
-按 `Y` 或键盘 `U` 打开图鉴。用左右方向键浏览十人，按 `X` 或键盘 `I` 切换 2D 立绘和 3D 模型。右杆旋转模型，四个肩键可分别试招。按返回键退出试招或关闭图鉴。演示和结算时，确认键会以当前英雄开局。对局中打开图鉴会冻结比赛，确认键预览普攻。
-
-| 位置 | 英雄与道具 | 英雄与道具 |
-| --- | --- | --- |
-| 坦克 | 烬锋 · 战鼓 | 砚山 · 石砚 |
-| 射手 | 晴鸢 · 纸燕 | 流萤 · 琉璃灯 |
-| 法师 | 星弦 · 月杖 | 青羽 · 叶扇 |
-| 辅助 | 朔风 · 瓷壶 | 云绡 · 金梭 |
-| 刺客 | 墨狸 · 墨笔 | 绯鲤 · 锦鲤坠 |
-
-### 运行与检查
-
-```sh
-./scripts/dev.sh ford run
-./scripts/dev.sh ford test
-./scripts/dev.sh ford web
-GIZLET_RAYLIB_LIB=/path/to/raylib ./scripts/dev.sh ford package
-```
-
-构建依赖见下方。网页试玩版还需在 PATH 中提供 esbuild，或设置 `ESBUILD` 指向其可执行文件。双击 `dist/moonford.html` 可离线试玩。两个打包目标在 `dist/` 生成以 `io.github.sid9017.moonford` 开头的独立安装包。掌机版以 30 帧为目标，需在实机验证。进入对战后启用合成音效，重击会带来短暂停顿、受击位移和命中火花。
-
-macOS 上运行 `./scripts/dev.sh ford run --review /path/to/output`，可检查十位英雄的战场碰撞范围和图鉴取景范围，导出地形、四向贴墙、过河、十人的立绘、模型、动作和 450 张战斗画面。加上环境变量 `FORD_STILLS=1` 可只导出关键画面。设置 `FORD_MAP_ONLY=1` 可导出全图、双方坡道、高地、超级兵和战术地图截图。全图为 1920 × 1920 的 `moonford-map.png`，另有四张 1600 × 1200 的场景图，分别是中路河谷 `valley.png`、草地 `meadow.png`、鸟居 `shrine.png` 和浅滩 `shallows.png`。
-
-战斗音轨保存为 `ford.pcm`，格式为 24 kHz 的单声道有符号 16 位小端 PCM。战斗逐帧按固定 1/30 秒步长推进，不能用于测量硬件帧率。
-
-## 裂隙守望
-
-为运行 Gizlet OS 的 R36S 做的原创 3D 掌机 MOBA。快速开局后选翎岚（Kite）或烈铸（Anvil），和一名 AI 队友对战两名 AI 敌手。双方各有三座防御塔、一座核心和一处泉水。每 12 秒上、中、下三路各出三名小兵，防御塔优先攻击小兵。护送小兵拆掉任一路敌塔即可攻击核心。对局上限 7 分钟，超时按核心血量、塔血量和击杀结算。全程离线。
-
-翎岚是能边退边施放直线技能的远程游击手。烈铸是能向指定方向冲刺的近战先锋。两个英雄都能锁定单个敌方单位并减速。回到己方莲花泉水可恢复生命，阵亡后在泉水复活。可从基地、中央桥及两座侧桥换线。小地图的白色标记代表玩家。
-
-### 裂隙守望按键
-
-| 操作 | R36S | Gizlet 默认键盘 |
-| --- | --- | --- |
-| 移动 / 选英雄 | 左摇杆、方向键 | WASD 或方向键 |
-| 选人页切换立绘和模型 | `X` | `I` |
-| 查看模型 | 右摇杆左右旋转、上下缩放 | `R` / `F` 缩放 |
-| 技能瞄准 | 右摇杆 | `R` / `F` 向上 / 下，可同时按 `A` / `D` 斜向瞄准，水平靠朝向 |
-| 普攻 | `R1`（可长按） | `E` |
-| 技能一 / 二 / 大招 | `L1` / `L2` / `R2` | `Q` / `Z` / `C` |
-| 锁定瞄准时循环选敌 | `Y` / `X` | `U` / `I` |
-| 确认 / 返回、取消瞄准 | `A` / `B` | `Enter` / `Backspace` |
-| 暂停 | `Start` | `P` |
-
-按住技能肩键进入瞄准，沿地面轨迹发射，或用右摇杆选中范围内的目标。松开肩键施放，按 `B` 撤销。目标失效时本次锁定不会改打其他单位，也不消耗冷却。`R1` 会攻击右摇杆所指方向内的目标，摇杆归中时自动选取范围内的目标。输入经过 `gizlet/device-input`，继承系统映射和 A/B 交换。
-
-## 构建与测试
-
-项目使用 Rust、raylib 6.0 和 Gizlet Runtime 1。桌面需要 Rust、CMake 和 Clang。打包需要 Python 3.11 或以上。
-
-```sh
-./scripts/dev.sh run
-./scripts/dev.sh test
-```
-
-在装有目标 `aarch64-unknown-linux-gnu` 和 Zig 的电脑上，从 Gizlet OS 源码构建 Runtime 1 的 `//runtime:raylib`，或使用同版本官方 Runtime 中的 `libraylib.so.600`，以 `libraylib.so` 作为链接入口。运行 `GIZLET_RAYLIB_LIB=/path/to/raylib ./scripts/dev.sh package` 在 `dist/` 生成 R36S `.gzl`。将包传到设备后运行 `gizlet install /path/to/file.gzl`，从 Launcher 启动。
-
-网页构建需要 Rust 的 `wasm32-unknown-emscripten` 目标和 Emscripten 7.0.1。启用 EMSDK 后执行 `./scripts/dev.sh web` 或 `./scripts/dev.sh package wasm32-unknown-emscripten`。从 HTTP 服务打开 `dist/web/index.html`，并由同源的 `/sdk/input/1.js` 提供 Gizlet 输入。网页包也接受 gizlet.io 播放器的沙箱输入。独立 HTTP 预览可在构建时设置 `GIZLET_INPUT_URL=https://gizlet.io/sdk/input/1.js`。
-
-`art/` 里有两个绑定骨骼的英雄、泉水、防御塔、小兵和地图的 Blender 源文件。模型与场景的构建方法见 [ASSETS.md](ASSETS.md)。选人页默认展示原创立绘，按 `X` 切换至与实战相同的实时模型。语言默认中文，设置 `GIZLET_LANG=en` 切换为英语。
-
-首版以桌面和浏览器可玩及生成 R36S 测试包为验收目标。真机验收应覆盖双摇杆、肩键松手触发、A/B 交换、暂停返回 Launcher 和持续对战时的帧率。Gizlet Store 发布待单独选择渠道。

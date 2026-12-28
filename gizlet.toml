@@ -1,11 +1,11 @@
 id = "io.github.sid9017.riftwatch"
-version = "0.2.0"
+version = "0.3.0"
 name = "Riftwatch"
 kind = "app"
 category = "game"
 subcategories = ["action", "strategy"]
-description = "Choose your hero, escort minions through three lanes and break the enemy core in an offline 2v2."
-color = "#1A373A"
+description = "Emerald Gorge 5v5 handheld MOBA: Primal Nature vs Steam-Forge Industry in pure-matte storybook gouache."
+color = "#0F2120"
 runtime = 1
 icon = "assets/icon.png"
 cover = "store/cover.jpg"
@@ -16,10 +16,10 @@ en = "store/about.en.md"
 zh-CN = "store/about.zh-CN.md"
 
 [names]
-zh-CN = "裂隙守望"
+zh-CN = "翠灵峡谷"
 
 [descriptions]
-zh-CN = "单人离线 2v2。护送三路兵线，拆掉任意一路防御塔，攻破敌方核心。"
+zh-CN = "荒野古林自然 vs 炽炉蒸汽重工掌机 5v5 MOBA：纯哑光绘本水粉、零装备风暴天赋成长与 22 处高草隐身战术。"
 
 [[packages]]
 target = "aarch64-unknown-linux-gnu"
@@ -33,35 +33,40 @@ entry = "index.html"
 
 [[controls]]
 button = "dpad"
-action = "Choose a hero or move"
-actions = { zh-CN = "选英雄或移动" }
+action = "Move or pick talent"
+actions = { zh-CN = "移动或十字键三选一天赋" }
 
 [[controls]]
 button = "a"
-action = "Confirm"
-actions = { zh-CN = "确认" }
+action = "Basic attack or confirm"
+actions = { zh-CN = "普通攻击或确认" }
 
 [[controls]]
 button = "b"
 action = "Cancel aim or go back"
-actions = { zh-CN = "取消施法或返回" }
+actions = { zh-CN = "取消瞄准或返回" }
 
 [[controls]]
-button = "r"
-action = "R1 basic attack, R2 aim and release ultimate"
-actions = { zh-CN = "R1 普攻，R2 瞄准并释放大招" }
-
-[[controls]]
-button = "l"
-action = "L1 directional skill, L2 target-lock skill"
-actions = { zh-CN = "L1 方向技能，L2 目标锁定技能" }
+button = "y"
+action = "Mount (+30% speed)"
+actions = { zh-CN = "脱战疾行（+30%移速）" }
 
 [[controls]]
 button = "x"
-action = "Toggle portrait and model, or cycle targets"
-actions = { zh-CN = "切换立绘与模型，或切换目标" }
+action = "Cycle camera or target"
+actions = { zh-CN = "切换视角/目标或交互" }
+
+[[controls]]
+button = "l"
+action = "L1 / L2 basic skills"
+actions = { zh-CN = "L1 / L2 基础技能" }
+
+[[controls]]
+button = "r"
+action = "R1 basic skill, R2 ultimate"
+actions = { zh-CN = "R1 基础技能，R2 终极技能" }
 
 [[controls]]
 button = "start"
-action = "Pause or resume"
-actions = { zh-CN = "暂停或继续" }
+action = "Pause or toggle 4:3 preview"
+actions = { zh-CN = "暂停或切换 4:3 掌机框" }

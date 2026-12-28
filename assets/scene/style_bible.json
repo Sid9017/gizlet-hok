@@ -1,0 +1,279 @@
+{
+  "project": "Elements — Matte Storybook Gouache 3D Scene Pipeline",
+  "art_direction": {
+    "references": [
+      "Studio Ghibli / Legend of Zelda: Breath of the Wild / Mini Ninjas",
+      "Elements Eight-Chapters Storybook Target Concept Renders"
+    ],
+    "core_visual_rules": {
+      "shading_model": "100% Matte Storybook Gouache — ZERO specular/glossy reflections on solid environment models (stone, wood, moss, earth, grass)",
+      "surface_texture": "Soft hand-painted gouache color gradients, subtle dry-brush bevel edge wear, Cycles-baked cavity AO in alpha (`RGB = albedo, A = AO`); STRICTLY ZERO Voronoi turtle-shell crack webs",
+      "geometry_silhouette": "Preserve exact concept-sheet morphology: 3-piece megalith Dolmen arch, hollow carved log troughs, lashed vine rafts, gnarled roots, clean faceted boulders",
+      "lighting_and_shadows": "Warm sunlit top planes vs cool slate-blue/teal 2048px PCF directional shadows; dappled canopy shadow framing; warm amber local bounce from lit stone lanterns; subtle G-Buffer depth+normal ink silhouette",
+      "foliage_technique": "Zelda-style Normal Transfer (upward spherical normals) + ground-albedo root color sampling + lush wide curved painterly blades",
+      "water_technique": "Custom GLES 3.0 water shader on minimal water meshes with smooth baked Shore SDF meniscus, depth absorption, refracted submerged rocks, and soft painterly ripples (never AI-generated 3D meshes)"
+    },
+    "palette_srgb": {
+      "stone_lit": "#9FA69E",
+      "stone_shadow": "#5E7284",
+      "stone_bevel_ivory": "#D6D8C7",
+      "moss_sunlit": "#7AB83D",
+      "moss_shadow": "#3D6B2E",
+      "wood_bark_mid": "#7A5230",
+      "wood_bark_dark": "#452D1A",
+      "meadow_sunlit": "#83BC43",
+      "meadow_canopy_shade": "#2E6A52",
+      "dirt_road_ochre": "#B8935A",
+      "wet_sand_shore": "#A88754",
+      "earth_cliff_umber": "#5A4028",
+      "water_shallow_turquoise": "#52D9E0",
+      "water_deep_teal": "#1485BD",
+      "lantern_amber_glow": "#FFB847"
+    }
+  },
+  "asset_production_split": {
+    "tripo_hero_props": [
+      {
+        "id": "tripo_01_arch",
+        "concept_image": "concepts/01_dolmen_stone_arch.jpg",
+        "glb": "props/01_dolmen_stone_arch.glb",
+        "rgba_texture": "props/01_dolmen_stone_arch_rgba.png",
+        "model": "H3.0",
+        "target_tris": 4500
+      },
+      {
+        "id": "tripo_02_cairn",
+        "concept_image": "concepts/02_stone_lantern_cairn.jpg",
+        "glb": "props/02_stone_lantern_cairn.glb",
+        "rgba_texture": "props/02_stone_lantern_cairn_rgba.png",
+        "model": "H3.0",
+        "target_tris": 4000
+      },
+      {
+        "id": "tripo_03_shrine",
+        "concept_image": "concepts/03_stone_lantern_shrine.jpg",
+        "glb": "props/03_stone_lantern_shrine.glb",
+        "rgba_texture": "props/03_stone_lantern_shrine_rgba.png",
+        "model": "H3.0",
+        "target_tris": 2800
+      },
+      {
+        "id": "tripo_04_trough",
+        "concept_image": "concepts/04_hollow_log_trough.jpg",
+        "glb": "props/04_hollow_log_trough.glb",
+        "rgba_texture": "props/04_hollow_log_trough_rgba.png",
+        "model": "P2.0 Smart Mesh",
+        "target_tris": 4000
+      },
+      {
+        "id": "tripo_05_raft",
+        "concept_image": "concepts/05_vine_wooden_raft.jpg",
+        "glb": "props/05_vine_wooden_raft.glb",
+        "rgba_texture": "props/05_vine_wooden_raft_rgba.png",
+        "model": "P2.0 Smart Mesh",
+        "target_tris": 4500
+      },
+      {
+        "id": "tripo_06_tree",
+        "concept_image": "concepts/06_gnarled_cliff_tree.jpg",
+        "glb": "props/06_gnarled_cliff_tree.glb",
+        "rgba_texture": "props/06_gnarled_cliff_tree_rgba.png",
+        "model": "P2.0 Smart Mesh",
+        "target_tris": 5000
+      },
+      {
+        "id": "tripo_07_boulder",
+        "concept_image": "concepts/07_mossy_boulder_hero.jpg",
+        "glb": "props/07_mossy_boulder_hero.glb",
+        "rgba_texture": "props/07_mossy_boulder_hero_rgba.png",
+        "model": "H3.0",
+        "target_tris": 2500
+      },
+      {
+        "id": "tripo_08_basin",
+        "concept_image": "concepts/08_dew_stone_basin.jpg",
+        "glb": "props/08_dew_stone_basin.glb",
+        "rgba_texture": "props/08_dew_stone_basin_rgba.png",
+        "model": "H3.0",
+        "target_tris": 2992
+      },
+      {
+        "id": "tripo_09_monolith",
+        "concept_image": "concepts/09_standing_monolith.jpg",
+        "glb": "props/09_standing_monolith.glb",
+        "rgba_texture": "props/09_standing_monolith_rgba.png",
+        "model": "H3.0",
+        "target_tris": 2600
+      },
+      {
+        "id": "tripo_10_flagstone",
+        "concept_image": "concepts/10_flagstone_slab.jpg",
+        "glb": "props/10_flagstone_slab.glb",
+        "rgba_texture": "props/10_flagstone_slab_rgba.png",
+        "model": "H3.0",
+        "target_tris": 1600
+      },
+      {
+        "id": "tripo_11_pebbles",
+        "concept_image": "concepts/11_river_pebble_cluster.jpg",
+        "glb": "props/11_river_pebble_cluster.glb",
+        "rgba_texture": "props/11_river_pebble_cluster_rgba.png",
+        "model": "H3.0",
+        "target_tris": 1800
+      },
+      {
+        "id": "tripo_12_counterweight",
+        "concept_image": "concepts/12_rolling_counterweight_stone.jpg",
+        "glb": "props/12_rolling_counterweight_stone.glb",
+        "rgba_texture": "props/12_rolling_counterweight_stone_rgba.png",
+        "model": "H3.0",
+        "target_tris": 2199
+      },
+      {
+        "id": "tripo_13_cracked_slab",
+        "concept_image": "concepts/13_cracked_weather_slab.jpg",
+        "glb": "props/13_cracked_weather_slab.glb",
+        "rgba_texture": "props/13_cracked_weather_slab_rgba.png",
+        "model": "H3.0",
+        "target_tris": 2600
+      },
+      {
+        "id": "tripo_14_chime",
+        "concept_image": "concepts/14_stone_chime_pillar.jpg",
+        "glb": "props/14_stone_chime_pillar.glb",
+        "rgba_texture": "props/14_stone_chime_pillar_rgba.png",
+        "model": "H3.0",
+        "target_tris": 2799
+      },
+      {
+        "id": "tripo_15_grotto",
+        "concept_image": "concepts/15_grotto_alcove_arch.jpg",
+        "glb": "props/15_grotto_alcove_arch.glb",
+        "rgba_texture": "props/15_grotto_alcove_arch_rgba.png",
+        "model": "H3.0",
+        "target_tris": 4500
+      },
+      {
+        "id": "tripo_16_grass_tuft",
+        "concept_image": "concepts/16_meadow_grass_tuft.jpg",
+        "glb": "props/16_meadow_grass_tuft.glb",
+        "rgba_texture": "props/16_meadow_grass_tuft_rgba.png",
+        "model": "P2.0 Smart Mesh",
+        "target_tris": 2198
+      },
+      {
+        "id": "tripo_17_wildflower",
+        "concept_image": "concepts/17_wildflower_cluster.jpg",
+        "glb": "props/17_wildflower_cluster.glb",
+        "rgba_texture": "props/17_wildflower_cluster_rgba.png",
+        "model": "P2.0 Smart Mesh",
+        "target_tris": 2600
+      },
+      {
+        "id": "tripo_18_fern",
+        "concept_image": "concepts/18_fern_understory_bush.jpg",
+        "glb": "props/18_fern_understory_bush.glb",
+        "rgba_texture": "props/18_fern_understory_bush_rgba.png",
+        "model": "P2.0 Smart Mesh",
+        "target_tris": 2794
+      },
+      {
+        "id": "tripo_19_lily_pad",
+        "concept_image": "concepts/19_lily_pad_duckweed.jpg",
+        "glb": "props/19_lily_pad_duckweed.glb",
+        "rgba_texture": "props/19_lily_pad_duckweed_rgba.png",
+        "model": "P2.0 Smart Mesh",
+        "target_tris": 2198
+      },
+      {
+        "id": "tripo_20_mushroom",
+        "concept_image": "concepts/20_bounce_mushroom_cluster.jpg",
+        "glb": "props/20_bounce_mushroom_cluster.glb",
+        "rgba_texture": "props/20_bounce_mushroom_cluster_rgba.png",
+        "model": "H3.0",
+        "target_tris": 2800
+      },
+      {
+        "id": "tripo_21_moss_vines",
+        "concept_image": "concepts/21_moss_cushion_vines.jpg",
+        "glb": "props/21_moss_cushion_vines.glb",
+        "rgba_texture": "props/21_moss_cushion_vines_rgba.png",
+        "model": "P2.0 Smart Mesh",
+        "target_tris": 3600
+      },
+      {
+        "id": "tripo_22_soil_tile",
+        "concept_image": "concepts/22_meadow_soil_path_tile.jpg",
+        "glb": "props/22_meadow_soil_path_tile.glb",
+        "rgba_texture": "props/22_meadow_soil_path_tile_rgba.png",
+        "model": "H3.0",
+        "target_tris": 2400
+      },
+      {
+        "id": "tripo_23_earth_cliff",
+        "concept_image": "concepts/23_earth_cliff_bank_module.jpg",
+        "glb": "props/23_earth_cliff_bank_module.glb",
+        "rgba_texture": "props/23_earth_cliff_bank_module_rgba.png",
+        "model": "H3.0",
+        "target_tris": 3200
+      },
+      {
+        "id": "tripo_24_wet_fissure",
+        "concept_image": "concepts/24_wet_fissure_seepage_rock.jpg",
+        "glb": "props/24_wet_fissure_seepage_rock.glb",
+        "rgba_texture": "props/24_wet_fissure_seepage_rock_rgba.png",
+        "model": "H3.0",
+        "target_tris": 3600
+      },
+      {
+        "id": "tripo_25_canopy_tree",
+        "concept_image": "concepts/25_ancient_canopy_tree.jpg",
+        "glb": "props/25_ancient_canopy_tree.glb",
+        "rgba_texture": "props/25_ancient_canopy_tree_rgba.png",
+        "model": "P2.0 Smart Mesh",
+        "target_tris": 4790
+      },
+      {
+        "id": "tripo_26_seesaw_log",
+        "concept_image": "concepts/26_seesaw_log_wedge.jpg",
+        "glb": "props/26_seesaw_log_wedge.glb",
+        "rgba_texture": "props/26_seesaw_log_wedge_rgba.png",
+        "model": "H3.0",
+        "target_tris": 3199
+      },
+      {
+        "id": "tripo_27_waterwheel",
+        "concept_image": "concepts/27_wooden_waterwheel_mill.jpg",
+        "glb": "props/27_wooden_waterwheel_mill.glb",
+        "rgba_texture": "props/27_wooden_waterwheel_mill_rgba.png",
+        "model": "P2.0 Smart Mesh",
+        "target_tris": 4499
+      },
+      {
+        "id": "tripo_28_resonant_stone",
+        "concept_image": "concepts/28_resonant_stone_key.jpg",
+        "glb": "props/28_resonant_stone_key.glb",
+        "rgba_texture": "props/28_resonant_stone_key_rgba.png",
+        "model": "H3.0",
+        "target_tris": 2000
+      }
+    ],
+    "blender_env_assets": [
+      "slab_step_a/b/c (polygonal flat-topped stepping stones)",
+      "terrain_valley (sculpted meadow + ochre road + wet sand shore + earth cliff)",
+      "cliff_turf_overhang (scalloped overhanging grass sod lip)",
+      "grass_meadow_carpet (Zelda-style wide curved blades with upward Normal Transfer + root albedo matching)",
+      "water_pool_lower / water_pool_upper / waterfall_trough + 512x512 smooth shore_sdf.png",
+      "lily_pad / petals_drift / lantern_glow_core / hero_black / hero_water / npc_sprout"
+    ]
+  },
+  "target_engine": {
+    "runtime": "Rust + raylib-sys 6.0 (OpenGL 3.3 Desktop / OpenGL ES 3.0 Gizlet OS Handheld / WebGL 2)",
+    "coordinate_system": "Y-up right-handed glTF 2.0 (.glb), 1 unit = 1 meter, origin at bottom-center (0, 0, 0)",
+    "prop_import_pipeline": {
+      "concept": "ImageGen / Nano Banana isolated white-background 3/4 matte gouache concept sheet",
+      "tripo": "H3.0 for solid stones/blocks, P2.0 Smart Mesh for open/thin/branching structures; Texture 2K ON, Remove Lighting ON, PBR OFF",
+      "blender_script": "tools/scene/import_prop.py (weld UV seams, decimate 2.5k-5k tris, Smart UV, 1K matte albedo + Cycles Metal GPU AO in alpha, raylib-safe PNG GLB)"
+    }
+  }
+}

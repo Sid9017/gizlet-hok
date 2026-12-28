@@ -1,0 +1,759 @@
+{
+  "version": 1,
+  "project": "Sid9017/gizlet-hok (Emerald Gorge)",
+  "reused_element_count": 31,
+  "milestone1_tripo_slots": 21,
+  "reused_element": [
+    {
+      "id": "tripo_01_arch",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/01_dolmen_stone_arch.glb",
+      "texture": "props/01_dolmen_stone_arch_rgba.png",
+      "tris": 4500,
+      "bounds_m": [
+        3.8,
+        2.819,
+        1.425
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_02_cairn",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/02_stone_lantern_cairn.glb",
+      "texture": "props/02_stone_lantern_cairn_rgba.png",
+      "tris": 4000,
+      "bounds_m": [
+        0.899,
+        1.599,
+        0.892
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_03_shrine",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/03_stone_lantern_shrine.glb",
+      "texture": "props/03_stone_lantern_shrine_rgba.png",
+      "tris": 2799,
+      "bounds_m": [
+        0.609,
+        1.599,
+        0.611
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_06_tree",
+      "origin": "element_direct_reuse",
+      "category": "wood",
+      "mesh": "props/06_gnarled_cliff_tree.glb",
+      "texture": "props/06_gnarled_cliff_tree_rgba.png",
+      "tris": 4999,
+      "bounds_m": [
+        4.173,
+        3.446,
+        3.762
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_07_boulder",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/07_mossy_boulder_hero.glb",
+      "texture": "props/07_mossy_boulder_hero_rgba.png",
+      "tris": 2500,
+      "bounds_m": [
+        1.543,
+        1.027,
+        1.553
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_08_basin",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/08_dew_stone_basin.glb",
+      "texture": "props/08_dew_stone_basin_rgba.png",
+      "tris": 2996,
+      "bounds_m": [
+        1.649,
+        0.384,
+        1.646
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_09_monolith",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/09_standing_monolith.glb",
+      "texture": "props/09_standing_monolith_rgba.png",
+      "tris": 2600,
+      "bounds_m": [
+        1.048,
+        1.4,
+        1.043
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_10_flagstone",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/10_flagstone_slab.glb",
+      "texture": "props/10_flagstone_slab_rgba.png",
+      "tris": 1600,
+      "bounds_m": [
+        1.22,
+        0.302,
+        1.251
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_11_pebbles",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/11_river_pebble_cluster.glb",
+      "texture": "props/11_river_pebble_cluster_rgba.png",
+      "tris": 1800,
+      "bounds_m": [
+        0.68,
+        0.323,
+        0.674
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_13_cracked_slab",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/13_cracked_weather_slab.glb",
+      "texture": "props/13_cracked_weather_slab_rgba.png",
+      "tris": 2600,
+      "bounds_m": [
+        1.596,
+        0.25,
+        1.603
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_16_grass_tuft",
+      "origin": "element_direct_reuse",
+      "category": "foliage",
+      "mesh": "props/16_meadow_grass_tuft.glb",
+      "texture": "props/16_meadow_grass_tuft_rgba.png",
+      "tris": 2198,
+      "bounds_m": [
+        0.55,
+        0.308,
+        0.511
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_17_wildflower",
+      "origin": "element_direct_reuse",
+      "category": "foliage",
+      "mesh": "props/17_wildflower_cluster.glb",
+      "texture": "props/17_wildflower_cluster_rgba.png",
+      "tris": 2600,
+      "bounds_m": [
+        0.594,
+        0.249,
+        0.62
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_18_fern",
+      "origin": "element_direct_reuse",
+      "category": "foliage",
+      "mesh": "props/18_fern_understory_bush.glb",
+      "texture": "props/18_fern_understory_bush_rgba.png",
+      "tris": 2794,
+      "bounds_m": [
+        1.052,
+        0.477,
+        1.004
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_19_lily_pad",
+      "origin": "element_direct_reuse",
+      "category": "foliage",
+      "mesh": "props/19_lily_pad_duckweed.glb",
+      "texture": "props/19_lily_pad_duckweed_rgba.png",
+      "tris": 2198,
+      "bounds_m": [
+        0.851,
+        0.085,
+        0.715
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_21_moss_vines",
+      "origin": "element_direct_reuse",
+      "category": "foliage",
+      "mesh": "props/21_moss_cushion_vines.glb",
+      "texture": "props/21_moss_cushion_vines_rgba.png",
+      "tris": 3600,
+      "bounds_m": [
+        1.348,
+        0.853,
+        1.075
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_23_earth_cliff",
+      "origin": "element_direct_reuse",
+      "category": "shore",
+      "mesh": "props/23_earth_cliff_bank_module.glb",
+      "texture": "props/23_earth_cliff_bank_module_rgba.png",
+      "tris": 3200,
+      "bounds_m": [
+        3.201,
+        1.467,
+        2.115
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_24_wet_fissure",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/24_wet_fissure_seepage_rock.glb",
+      "texture": "props/24_wet_fissure_seepage_rock_rgba.png",
+      "tris": 3600,
+      "bounds_m": [
+        2.602,
+        1.909,
+        1.944
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_25_canopy_tree",
+      "origin": "element_direct_reuse",
+      "category": "foliage",
+      "mesh": "props/25_ancient_canopy_tree.glb",
+      "texture": "props/25_ancient_canopy_tree_rgba.png",
+      "tris": 4790,
+      "bounds_m": [
+        5.15,
+        4.907,
+        5.164
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_27_waterwheel",
+      "origin": "element_direct_reuse",
+      "category": "wood",
+      "mesh": "props/27_wooden_waterwheel_mill.glb",
+      "texture": "props/27_wooden_waterwheel_mill_rgba.png",
+      "tris": 3388,
+      "bounds_m": [
+        1.575,
+        1.552,
+        1.65
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_27_waterwheel_forks",
+      "origin": "element_direct_reuse",
+      "category": "wood",
+      "mesh": "props/27_wooden_waterwheel_mill_forks.glb",
+      "texture": "props/27_wooden_waterwheel_mill_forks_rgba.png",
+      "tris": 1059,
+      "bounds_m": [
+        0.378,
+        0.926,
+        1.485
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_40_dry_stone_stair_flight",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/40_dry_stone_stair_flight.glb",
+      "texture": "props/40_dry_stone_stair_flight_rgba.png",
+      "tris": 1800,
+      "bounds_m": [
+        4.799,
+        1.712,
+        2.601
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_41_evergreen_alpine_pine",
+      "origin": "element_direct_reuse",
+      "category": "foliage",
+      "mesh": "props/41_evergreen_alpine_pine.glb",
+      "texture": "props/41_evergreen_alpine_pine_rgba.png",
+      "tris": 1800,
+      "bounds_m": [
+        3.915,
+        5.194,
+        3.639
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_42_layered_cliff_buttress",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/42_layered_cliff_buttress.glb",
+      "texture": "props/42_layered_cliff_buttress_rgba.png",
+      "tris": 2400,
+      "bounds_m": [
+        3.755,
+        2.827,
+        3.806
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_43_shortcut_mossy_log",
+      "origin": "element_direct_reuse",
+      "category": "wood",
+      "mesh": "props/43_shortcut_mossy_log.glb",
+      "texture": "props/43_shortcut_mossy_log_rgba.png",
+      "tris": 1799,
+      "bounds_m": [
+        2.307,
+        1.674,
+        10.917
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_44_saddle_timber_bridge",
+      "origin": "element_direct_reuse",
+      "category": "wood",
+      "mesh": "props/44_saddle_timber_bridge.glb",
+      "texture": "props/44_saddle_timber_bridge_rgba.png",
+      "tris": 3199,
+      "bounds_m": [
+        3.43,
+        1.6,
+        11.001
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_50_creek_cattail_reeds",
+      "origin": "element_direct_reuse",
+      "category": "foliage",
+      "mesh": "props/50_creek_cattail_reeds.glb",
+      "texture": "props/50_creek_cattail_reeds_rgba.png",
+      "tris": 1300,
+      "bounds_m": [
+        1.725,
+        2.16,
+        1.768
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_53_silvergrass_plume_clump",
+      "origin": "element_direct_reuse",
+      "category": "foliage",
+      "mesh": "props/53_silvergrass_plume_clump.glb",
+      "texture": "props/53_silvergrass_plume_clump_rgba.png",
+      "tris": 2398,
+      "bounds_m": [
+        2.093,
+        2.255,
+        1.899
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_54_ruin_curved_wall_segment",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/54_ruin_curved_wall_segment.glb",
+      "texture": "props/54_ruin_curved_wall_segment_rgba.png",
+      "tris": 1300,
+      "bounds_m": [
+        4.435,
+        1.247,
+        0.969
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_55_dense_hedge_shrub_border",
+      "origin": "element_direct_reuse",
+      "category": "foliage",
+      "mesh": "props/55_dense_hedge_shrub_border.glb",
+      "texture": "props/55_dense_hedge_shrub_border_rgba.png",
+      "tris": 998,
+      "bounds_m": [
+        2.759,
+        1.072,
+        1.637
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_56_pentatonic_chime_pad",
+      "origin": "element_direct_reuse",
+      "category": "stone",
+      "mesh": "props/56_pentatonic_chime_pad.glb",
+      "texture": "props/56_pentatonic_chime_pad_rgba.png",
+      "tris": 1300,
+      "bounds_m": [
+        2.102,
+        0.271,
+        2.1
+      ],
+      "status": "ready_glb"
+    },
+    {
+      "id": "tripo_63_trailside_stump",
+      "origin": "element_direct_reuse",
+      "category": "wood",
+      "mesh": "props/63_trailside_stump.glb",
+      "texture": "props/63_trailside_stump_rgba.png",
+      "tris": 900,
+      "bounds_m": [
+        1.409,
+        0.72,
+        1.342
+      ],
+      "status": "ready_glb"
+    }
+  ],
+  "milestone1_custom": [
+    {
+      "id": "BB01",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "blue_building",
+      "mesh": "props/bb01_blue_tower_obelisk.glb",
+      "texture": "props/bb01_blue_tower_obelisk_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 3200,
+      "bounds_m": [
+        3.2,
+        6.2,
+        3.2
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "BB02",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "blue_building",
+      "mesh": "props/bb02_blue_nexus_monolith.glb",
+      "texture": "props/bb02_blue_nexus_monolith_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 4400,
+      "bounds_m": [
+        4.8,
+        7.8,
+        4.8
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "BB03",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "blue_building",
+      "mesh": "props/bb03_blue_fountain_shrine.glb",
+      "texture": "props/bb03_blue_fountain_shrine_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 3600,
+      "bounds_m": [
+        7.0,
+        5.5,
+        5.0
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "BB04",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "blue_building",
+      "mesh": "props/bb04_blue_highground_gate.glb",
+      "texture": "props/bb04_blue_highground_gate_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 2600,
+      "bounds_m": [
+        6.8,
+        3.8,
+        2.2
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RB01",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_building",
+      "mesh": "props/rb01_red_tower_steam.glb",
+      "texture": "props/rb01_red_tower_steam_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 3400,
+      "bounds_m": [
+        3.2,
+        6.2,
+        3.2
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RB02",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_building",
+      "mesh": "props/rb02_red_nexus_furnace.glb",
+      "texture": "props/rb02_red_nexus_furnace_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 4600,
+      "bounds_m": [
+        4.8,
+        7.8,
+        4.8
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RB03",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_building",
+      "mesh": "props/rb03_red_forge_fountain.glb",
+      "texture": "props/rb03_red_forge_fountain_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 3800,
+      "bounds_m": [
+        7.0,
+        5.5,
+        5.0
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RB04",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_building",
+      "mesh": "props/rb04_red_highground_gate.glb",
+      "texture": "props/rb04_red_highground_gate_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 2800,
+      "bounds_m": [
+        6.8,
+        3.8,
+        2.2
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RE01",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_env",
+      "mesh": "props/re01_red_brick_wall_segment.glb",
+      "texture": "props/re01_red_brick_wall_segment_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 1400,
+      "bounds_m": [
+        4.4,
+        1.3,
+        1.0
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RE02",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_env",
+      "mesh": "props/re02_red_iron_stair_ramp.glb",
+      "texture": "props/re02_red_iron_stair_ramp_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 1800,
+      "bounds_m": [
+        4.8,
+        1.8,
+        2.6
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RE03",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_env",
+      "mesh": "props/re03_red_truss_river_bridge.glb",
+      "texture": "props/re03_red_truss_river_bridge_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 3000,
+      "bounds_m": [
+        3.4,
+        1.6,
+        11.0
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RE04",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_env",
+      "mesh": "props/re04_red_steam_chimney_tower.glb",
+      "texture": "props/re04_red_steam_chimney_tower_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 2400,
+      "bounds_m": [
+        2.6,
+        8.5,
+        2.6
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RE05",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_env",
+      "mesh": "props/re05_red_slag_cliff_buttress.glb",
+      "texture": "props/re05_red_slag_cliff_buttress_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 2400,
+      "bounds_m": [
+        3.8,
+        2.8,
+        3.8
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RE06",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_env",
+      "mesh": "props/re06_red_iron_pipe_arch.glb",
+      "texture": "props/re06_red_iron_pipe_arch_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 2600,
+      "bounds_m": [
+        3.8,
+        2.8,
+        1.4
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RE07",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_env",
+      "mesh": "props/re07_red_coal_slag_boulder.glb",
+      "texture": "props/re07_red_coal_slag_boulder_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 1600,
+      "bounds_m": [
+        1.6,
+        1.1,
+        1.6
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RE08",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_env",
+      "mesh": "props/re08_red_gear_scrap_pile.glb",
+      "texture": "props/re08_red_gear_scrap_pile_rgba.png",
+      "tripo_model": "H3.5",
+      "target_tris": 2000,
+      "bounds_m": [
+        2.2,
+        1.2,
+        1.8
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RE09",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_env",
+      "mesh": "props/re09_red_furnace_lamp_post.glb",
+      "texture": "props/re09_red_furnace_lamp_post_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 1800,
+      "bounds_m": [
+        0.9,
+        1.8,
+        0.9
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RE10",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_env",
+      "mesh": "props/re10_red_charred_ironwood_tree.glb",
+      "texture": "props/re10_red_charred_ironwood_tree_rgba.png",
+      "tripo_model": "P2.0",
+      "target_tris": 3600,
+      "bounds_m": [
+        4.8,
+        5.0,
+        4.8
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RE11",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_env",
+      "mesh": "props/re11_red_dry_reed_bush.glb",
+      "texture": "props/re11_red_dry_reed_bush_rgba.png",
+      "tripo_model": "H3.5",
+      "target_tris": 1600,
+      "bounds_m": [
+        2.0,
+        2.1,
+        1.8
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "RE12",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_env",
+      "mesh": "props/re12_red_steam_vent_grate.glb",
+      "texture": "props/re12_red_steam_vent_grate_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 1200,
+      "bounds_m": [
+        1.6,
+        0.2,
+        1.6
+      ],
+      "status": "procedural_standin_pending_tripo"
+    },
+    {
+      "id": "PR01",
+      "origin": "gizlet_hok_milestone1_tripo",
+      "category": "red_prop",
+      "mesh": "props/pr01_red_steam_healing_valve.glb",
+      "texture": "props/pr01_red_steam_healing_valve_rgba.png",
+      "tripo_model": "H3.0",
+      "target_tris": 1400,
+      "bounds_m": [
+        1.4,
+        1.2,
+        1.4
+      ],
+      "status": "procedural_standin_pending_tripo"
+    }
+  ]
+}
