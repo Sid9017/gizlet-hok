@@ -8,7 +8,7 @@ mod render;
 use gizlet_device_input::{BUTTONS, Button, Frame, Input};
 use raylib_sys as r;
 use render::{DEFAULT_HEIGHT, DEFAULT_WIDTH, Renderer};
-use riftwatch::sim::{CameraMode, Controls, WorldSim};
+use riftwatch::sim::{CameraMode, Controls, RiverStyle, WorldSim};
 use riftwatch::world_spec::{Vec2, bush_zones};
 use std::ffi::CString;
 use std::path::PathBuf;
@@ -45,35 +45,59 @@ impl ShotHarness {
         sim.preview_4_3 = false;
         match self.step {
             0 => {
-                // Full 176m x 176m Nature vs Steam-Forge panoramic overview
+                // Full 176m x 176m Dota 2 Radiant Forest vs Steam-Forge Dire overview
                 sim.camera_mode = CameraMode::Overview;
+                sim.river_style = RiverStyle::Dota2Misty;
                 sim.set_hero_pos(Vec2::new(-16.5, 16.5), -0.78);
             }
             1 => {
-                // Calibrated 52 deg Wide-Angle MOBA Mid Lane beside Blue Mid T1 (proving NEVER 2 towers in 1 screen!)
+                // Style 0 (Dota 2 Misty Sunken River): Mid stairs, weathered stone curbs, feathered narrow lane & braziers!
                 sim.camera_mode = CameraMode::MobaPlay;
-                sim.set_hero_pos(Vec2::new(-18.5, 18.5), -0.78);
+                sim.river_style = RiverStyle::Dota2Misty;
+                sim.set_hero_pos(Vec2::new(-7.0, 7.0), -0.78);
             }
             2 => {
-                // Mid-river crossing & lush element-grade velvet grass / ragged lane verge comparison shot
+                // Style 1 (LoL Painterly Shallow Ford): Same Mid river vantage for apples-to-apples river comparison!
                 sim.camera_mode = CameraMode::MobaPlay;
-                sim.set_hero_pos(Vec2::new(-12.5, 10.5), -0.78);
+                sim.river_style = RiverStyle::LolPainterly;
+                sim.set_hero_pos(Vec2::new(-7.0, 7.0), -0.78);
             }
             3 => {
-                // Tall-Grass MOBA Stealth Bush close-up (hero inside mid-river bush #0, HIDDEN IN BUSH, 4:3 safe guide!)
+                // Style 2 (HoK Crystal Jade Stream): Same Mid river vantage for apples-to-apples river comparison!
                 sim.camera_mode = CameraMode::MobaPlay;
+                sim.river_style = RiverStyle::HokCrystalJade;
+                sim.set_hero_pos(Vec2::new(-7.0, 7.0), -0.78);
+            }
+            4 => {
+                // Blue Mid T1 & feathered lane / Dota 2 multi-tone forest trees (strictly 1 tower per screen!)
+                sim.camera_mode = CameraMode::MobaPlay;
+                sim.river_style = RiverStyle::Dota2Misty;
+                sim.set_hero_pos(Vec2::new(-19.5, 19.5), -0.78);
+            }
+            5 => {
+                // Tall-Grass MOBA Stealth Bush perched on high-bank overlooking sunken river (4:3 safe guide!)
+                sim.camera_mode = CameraMode::MobaPlay;
+                sim.river_style = RiverStyle::Dota2Misty;
                 let b0 = bush_zones()[0];
                 sim.set_hero_pos(b0.center, 0.4);
                 sim.preview_4_3 = true;
             }
-            4 => {
-                // Northeast Red Steam-Forge Industrial base, brick towers, iron ramp & chimneys with soft shadows
+            6 => {
+                // Northeast Dire Steam-Forge volcanic slate base, brick towers, iron ramp & chimneys!
                 sim.camera_mode = CameraMode::RedForgeClose;
+                sim.river_style = RiverStyle::Dota2Misty;
                 sim.set_hero_pos(Vec2::new(45.0, -45.0), 2.35);
             }
-            5 => {
-                // Live 3D Hero Select stage on mossy stone pedestal beside the jade river
+            7 => {
+                // Southwest Blue Radiant Sanctuary base, crystal obelisks, mossy ancient & spring fountain!
+                sim.camera_mode = CameraMode::BlueRadiantClose;
+                sim.river_style = RiverStyle::Dota2Misty;
+                sim.set_hero_pos(Vec2::new(-45.0, 45.0), -0.78);
+            }
+            8 => {
+                // Live 3D Hero Select stage overlooking the sunken misty river & Dire Steam-Forge skyline
                 sim.camera_mode = CameraMode::HeroSelectStage;
+                sim.river_style = RiverStyle::Dota2Misty;
             }
             _ => {}
         }
@@ -86,13 +110,16 @@ impl ShotHarness {
             return;
         }
         self.subframe = 0;
-        const NAMES: [&str; 6] = [
-            "01_overview_nature_vs_industry.png",
-            "02_midlane_48deg_moba.png",
-            "03_blue_nature_element_reuse.png",
-            "04_tall_grass_stealth_4_3.png",
-            "05_red_steam_forge_base.png",
-            "06_hero_select_live_3d_stage.png",
+        const NAMES: [&str; 9] = [
+            "01_overview_dota2_gorge.png",
+            "02_river_style_a_dota2_misty.png",
+            "03_river_style_b_lol_painterly.png",
+            "04_river_style_c_hok_jade.png",
+            "05_midlane_feathered_road_tower.png",
+            "06_tall_grass_stealth_4_3.png",
+            "07_dire_steam_forge_base.png",
+            "08_blue_radiant_base.png",
+            "09_hero_select_live_3d_stage.png",
         ];
         if let Some(name) = NAMES.get(self.step) {
             let path = self.dir.join(name);
@@ -162,6 +189,7 @@ impl App {
             attack_pulse: pressed(Button::A) || key_pressed(r::KeyboardKey::KEY_SPACE),
             toggle_4_3: pressed(Button::Start) || key_pressed(r::KeyboardKey::KEY_F4),
             toggle_lens: pressed(Button::Select) || key_pressed(r::KeyboardKey::KEY_F5),
+            cycle_river_style: key_pressed(r::KeyboardKey::KEY_F6),
             cycle_hero_next: pressed(Button::R1) || key_pressed(r::KeyboardKey::KEY_E),
             cycle_hero_prev: pressed(Button::L1) || key_pressed(r::KeyboardKey::KEY_Q),
             quit: key_pressed(r::KeyboardKey::KEY_ESCAPE),
@@ -227,12 +255,18 @@ fn main() {
     #[cfg(feature = "gizlet-os")]
     let (width, height) = (0, 0);
 
+    let shots = ShotHarness::from_args();
+
     unsafe {
         #[cfg(all(not(feature = "gizlet-os"), not(target_os = "emscripten")))]
-        r::SetConfigFlags(
-            r::ConfigFlags::FLAG_WINDOW_RESIZABLE as u32
-                | r::ConfigFlags::FLAG_MSAA_4X_HINT as u32,
-        );
+        {
+            let mut flags = r::ConfigFlags::FLAG_WINDOW_RESIZABLE as u32
+                | r::ConfigFlags::FLAG_MSAA_4X_HINT as u32;
+            if shots.is_some() {
+                flags |= r::ConfigFlags::FLAG_WINDOW_HIDDEN as u32;
+            }
+            r::SetConfigFlags(flags);
+        }
         r::InitWindow(width, height, c"Emerald Gorge - Riftwatch".as_ptr());
         if !r::IsWindowReady() {
             eprintln!("Failed to initialize display window.");
@@ -250,7 +284,7 @@ fn main() {
         input: Input::default(),
         prev_buttons: [false; BUTTONS],
         renderer: Renderer::new(&asset_root()),
-        shots: ShotHarness::from_args(),
+        shots,
     };
 
     #[cfg(not(target_os = "emscripten"))]

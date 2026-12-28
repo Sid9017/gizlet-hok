@@ -83,8 +83,8 @@ mod tests {
         }
 
         // High-ground plateau height symmetry across Blue & Red bases
-        let y_blue_nexus = terrain_y(-74.0, 74.0);
-        let y_red_nexus = terrain_y(74.0, -74.0);
+        let y_blue_nexus = terrain_y(-76.5, 76.5);
+        let y_red_nexus = terrain_y(76.5, -76.5);
         assert!((y_blue_nexus - HIGH_GROUND_Y).abs() < 0.05);
         assert!((y_blue_nexus - y_red_nexus).abs() < 0.01);
 
@@ -95,13 +95,25 @@ mod tests {
             let p = -46.0 - t * 18.0;
             let y = terrain_y(p, -p);
             assert!(
-                y >= prev - 0.02 && (y - prev) <= 0.30,
+                y >= prev - 0.02 && (y - prev) <= 0.34,
                 "Mid ramp discontinuous at step {i}: {prev} -> {y}"
             );
             prev = y;
         }
+        // Sunken Dota 2 mid-river stairway continuity (descends smoothly from 0.0m to -2.2m!)
+        let mut r_prev = terrain_y(-18.0, 18.0);
+        for i in 1..=24 {
+            let t = i as f32 / 24.0;
+            let p = -18.0 + t * 18.0;
+            let y = terrain_y(p, -p);
+            assert!(
+                (y - r_prev).abs() <= 0.28,
+                "Mid river stair discontinuous at step {i}: {r_prev} -> {y}"
+            );
+            r_prev = y;
+        }
         assert!(high_ground_factor(-70.0, 70.0) > 0.99);
-        assert!(river_depth(0.0, 0.0) > 0.25);
+        assert!(river_depth(0.0, 0.0) > 0.30);
         assert_eq!(MERC_CAMPS.len(), 6);
     }
 
@@ -275,19 +287,18 @@ mod tests {
             "56_pentatonic_chime_pad must not be placed on the playable MOBA battlefield"
         );
 
-        // Every placed reused element prop must have both GLB + Cycles AO texture on disk
+        // EVERY placed prop on the entire battlefield (31 reused element + 18 local gizmodel GLBs)
+        // must have both `.glb` and Cycles AO `_rgba.png` on disk — ZERO procedural stand-ins!
         for p in &placed {
-            if AssetKind::ALL_ELEMENT_REUSE.contains(&p.kind) {
-                let stem = p.kind.file_stem();
-                assert!(
-                    props_dir.join(format!("{stem}.glb")).is_file(),
-                    "Missing reused element GLB: {stem}.glb"
-                );
-                assert!(
-                    props_dir.join(format!("{stem}_rgba.png")).is_file(),
-                    "Missing reused element RGBA AO texture: {stem}_rgba.png"
-                );
-            }
+            let stem = p.kind.file_stem();
+            assert!(
+                props_dir.join(format!("{stem}.glb")).is_file(),
+                "Missing battlefield GLB: {stem}.glb"
+            );
+            assert!(
+                props_dir.join(format!("{stem}_rgba.png")).is_file(),
+                "Missing battlefield Cycles RGBA AO texture: {stem}_rgba.png"
+            );
         }
 
         for p in &placed {

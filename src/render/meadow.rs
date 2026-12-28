@@ -12,8 +12,8 @@
 use crate::render::shaders::{MEADOW_SHARED_GLSL, compile_shader};
 use raylib_sys as r;
 use riftwatch::world_spec::{
-    PLAYABLE_HALF, SCENIC_HALF, biome_industry, bush_weight_at, river_depth, road_wear_at,
-    terrain_normal, terrain_y, vnoise,
+    PLAYABLE_HALF, SCENIC_HALF, biome_industry, bush_weight_at, road_wear_at, terrain_normal,
+    terrain_y, vnoise,
 };
 use std::f32::consts::TAU;
 use std::ffi::CStr;
@@ -757,13 +757,20 @@ void main() {
     }
 
     float baseLen = max(map.g, LEAST);
-    float size = baseLen * min(vertexPosition.w * 1.5 * (0.78 + 0.48 * plot.g), 1.38);
-    if (road > 0.01 && isBush < 0.1) {
-        size *= 1.0 - smoothstep(0.26, 0.54, worn);
+    float size = baseLen * min(vertexPosition.w * 1.5 * (0.78 + 0.44 * plot.g), 1.35);
+    // WIDE, SOFT DOTA 2 ROAD-EDGE FEATHERING:
+    // Both blade density (`chance` fade) AND blade height taper smoothly across the 3.5m road shoulder!
+    // Zero sharp serrated cliff edge between grass and dusty lane!
+    if (road > 0.02 && isBush < 0.1) {
+        float softFade = 1.0 - smoothstep(0.14, 0.72, worn);
+        if (!litter && chance > softFade) {
+            return;
+        }
+        size *= mix(0.38, 1.0, softFade);
     }
     if (litter) {
         size = 0.0;
-    } else if (size < 0.07) {
+    } else if (size < 0.05) {
         return;
     }
 
@@ -886,22 +893,21 @@ fn build_world_map_tex() -> u32 {
             let ind = biome_industry(x, z);
             let road = road_wear_at(x, z);
             let (bw, _) = bush_weight_at(x, z);
-            let rd = river_depth(x, z);
             let n = terrain_normal(x, z);
 
             let grass_len = if x.abs() > PLAYABLE_HALF + 10.0
                 || z.abs() > PLAYABLE_HALF + 10.0
-                || rd > 0.02
-                || n[1] < 0.76
+                || y < riftwatch::world_spec::WATER_SURFACE_Y + 0.48
+                || n[1] < 0.78
             {
                 0.0
             } else if bw > 0.05 {
                 let var = 0.90 + 0.20 * vnoise(x * 0.7, z * 0.7);
-                (1.58 * bw * var).clamp(0.62, 1.75)
+                (1.56 * bw * var).clamp(0.62, 1.72)
             } else {
-                // Keep base blade length right across the ragged lane border; `worn` in shader carves the edge cleanly!
-                let patch = 0.80 + 0.42 * vnoise(x * 0.11 + 3.0, z * 0.11 - 2.0);
-                (0.50 * patch).clamp(0.32, 0.68)
+                // Calm short Dota 2 pasture (`0.18..0.30m`) — lets heroes, lanes & 22 tall-grass bushes pop!
+                let patch = 0.80 + 0.40 * vnoise(x * 0.12 + 3.0, z * 0.12 - 2.0);
+                (0.24 * patch).clamp(0.15, 0.32)
             };
 
             texels.push([half(y), half(grass_len), half(road), half(ind)]);

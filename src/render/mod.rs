@@ -22,7 +22,7 @@ use crate::render::standins::{StandinModel, build_hero_standin, build_standin};
 use crate::render::terrain::TerrainGeometry;
 use raylib_sys as r;
 use riftwatch::sim::{CameraMode, StealthState, WorldSim};
-use riftwatch::world_spec::{AssetKind, HERO_SELECT_PEDESTAL, terrain_y};
+use riftwatch::world_spec::{AssetKind, HERO_SELECT_PEDESTAL, lantern_lights, terrain_y};
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::path::Path;
@@ -95,11 +95,15 @@ pub struct Renderer {
     loc_t_shadow: i32,
     loc_t_cam: i32,
     loc_t_focus: i32,
+    loc_t_lantern0: i32,
+    loc_t_lantern1: i32,
 
     loc_p_light_vp: i32,
     loc_p_shadow: i32,
     loc_p_tint: i32,
     loc_p_params: i32,
+    loc_p_lantern0: i32,
+    loc_p_lantern1: i32,
 
     loc_w_light_vp: i32,
     loc_w_shadow: i32,
@@ -389,10 +393,14 @@ impl Renderer {
             loc_t_shadow: loc(terrain_shader, c"uShadow"),
             loc_t_cam: loc(terrain_shader, c"uCamPos"),
             loc_t_focus: loc(terrain_shader, c"uFocus"),
+            loc_t_lantern0: loc(terrain_shader, c"uLantern0"),
+            loc_t_lantern1: loc(terrain_shader, c"uLantern1"),
             loc_p_light_vp: loc(prop_shader, c"lightVP"),
             loc_p_shadow: loc(prop_shader, c"uShadow"),
             loc_p_tint: loc(prop_shader, c"uTint"),
             loc_p_params: loc(prop_shader, c"uParams"),
+            loc_p_lantern0: loc(prop_shader, c"uLantern0"),
+            loc_p_lantern1: loc(prop_shader, c"uLantern1"),
             loc_w_light_vp: loc(water_shader, c"lightVP"),
             loc_w_shadow: loc(water_shader, c"uShadow"),
             loc_w_time: loc(water_shader, c"uTime"),
@@ -546,10 +554,26 @@ impl Renderer {
             r::rlDisableBackfaceCulling();
         }
 
-        // 2a. Terrain (painted `uCarpet` + `uPlots` + ragged lanes + 9-tap PCF shadows)
+        // Pick 2 closest glowing Dota 2 stairway/gate braziers for warm local firelight pools
+        let mut best: [(f32, [f32; 4]); 2] = [(f32::INFINITY, [0.0; 4]), (f32::INFINITY, [0.0; 4])];
+        for lpos in lantern_lights() {
+            let d2 = (lpos[0] - target[0]).powi(2) + (lpos[2] - target[2]).powi(2);
+            let entry = [lpos[0], lpos[1], lpos[2], 1.0];
+            if d2 < best[0].0 {
+                best[1] = best[0];
+                best[0] = (d2, entry);
+            } else if d2 < best[1].0 {
+                best[1] = (d2, entry);
+            }
+        }
+        let (lantern0, lantern1) = (best[0].1, best[1].1);
+
+        // 2a. Terrain (painted `uCarpet` + `uPlots` + 4-layer Dota 2 feathered roads + wet cobble bank + PCF shadows)
         set_mat(self.terrain_shader, self.loc_t_light_vp, light_vp);
         set_vec4(self.terrain_shader, self.loc_t_cam, [eye[0], eye[1], eye[2], sim.time]);
         set_vec4(self.terrain_shader, self.loc_t_focus, [target[0], target[1], target[2], 0.0]);
+        set_vec4(self.terrain_shader, self.loc_t_lantern0, lantern0);
+        set_vec4(self.terrain_shader, self.loc_t_lantern1, lantern1);
         bind_tex_slot(self.terrain_shader, self.loc_t_stone, 1, self.tex_stone.id);
         bind_tex_slot(self.terrain_shader, self.loc_t_cliff, 2, self.tex_cliff.id);
         bind_tex_slot(self.terrain_shader, self.loc_t_gold, 3, self.tex_gold.id);
@@ -562,8 +586,10 @@ impl Renderer {
             }
         }
 
-        // 2b. Props & Buildings (Cycles AO + 9-tap PCF shadows)
+        // 2b. Props & Buildings (Cycles AO + 9-tap PCF shadows + warm stairway braziers)
         set_mat(self.prop_shader, self.loc_p_light_vp, light_vp);
+        set_vec4(self.prop_shader, self.loc_p_lantern0, lantern0);
+        set_vec4(self.prop_shader, self.loc_p_lantern1, lantern1);
         bind_tex_slot(self.prop_shader, self.loc_p_shadow, 1, self.rt_shadow.texture.id);
 
         for p in &sim.props {
@@ -702,11 +728,15 @@ impl Renderer {
             shadow_tex_id: self.rt_shadow.texture.id,
         });
 
-        // 2e. Central Jade River & SW Blue Waterfall (caustics + white shoreline foam + swaying shadows)
+        // 2e. Sunken Dota 2 River & Waterfall (Beer-Lambert transparent shore + 3 live styles via F6!)
         set_mat(self.water_shader, self.loc_w_light_vp, light_vp);
         bind_tex_slot(self.water_shader, self.loc_w_shadow, 1, self.rt_shadow.texture.id);
         set_f32(self.water_shader, self.loc_w_time, sim.time);
-        set_vec4(self.water_shader, self.loc_w_focus, [target[0], target[1], target[2], 0.0]);
+        set_vec4(
+            self.water_shader,
+            self.loc_w_focus,
+            [target[0], sim.river_style.index(), target[2], 0.0],
+        );
         unsafe {
             r::DrawModel(self.terrain.water_model, r::Vector3 { x: 0.0, y: 0.0, z: 0.0 }, 1.0, white);
             r::rlDrawRenderBatchActive();

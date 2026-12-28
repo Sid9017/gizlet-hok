@@ -17,6 +17,8 @@ pub enum CameraMode {
     HeroSelectStage,
     /// Close-up showcase of Northeast Red Steam-Forge base & towers
     RedForgeClose,
+    /// Close-up showcase of Southwest Blue Radiant Sanctuary base & towers
+    BlueRadiantClose,
 }
 
 impl CameraMode {
@@ -25,7 +27,8 @@ impl CameraMode {
             Self::MobaPlay => Self::Overview,
             Self::Overview => Self::HeroSelectStage,
             Self::HeroSelectStage => Self::RedForgeClose,
-            Self::RedForgeClose => Self::MobaPlay,
+            Self::RedForgeClose => Self::BlueRadiantClose,
+            Self::BlueRadiantClose => Self::MobaPlay,
         }
     }
 
@@ -35,6 +38,7 @@ impl CameraMode {
             Self::Overview => "176M OVERVIEW",
             Self::HeroSelectStage => "3D HERO STAGE",
             Self::RedForgeClose => "RED STEAM-FORGE",
+            Self::BlueRadiantClose => "BLUE RADIANT BASE",
         }
     }
 }
@@ -48,6 +52,42 @@ pub enum StealthState {
     RevealedInBush(u8),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RiverStyle {
+    /// Style A: Dota 2 sunken atmospheric slate-teal water + transparent muddy-cobble shallows + drifting valley mist
+    Dota2Misty,
+    /// Style B: League of Legends painterly turquoise shallow ford + curling hand-drawn foam arcs
+    LolPainterly,
+    /// Style C: Honor of Kings luminous crystal jade + golden pebble shallows & soft ripple rings
+    HokCrystalJade,
+}
+
+impl RiverStyle {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Dota2Misty => Self::LolPainterly,
+            Self::LolPainterly => Self::HokCrystalJade,
+            Self::HokCrystalJade => Self::Dota2Misty,
+        }
+    }
+
+    pub fn index(self) -> f32 {
+        match self {
+            Self::Dota2Misty => 0.0,
+            Self::LolPainterly => 1.0,
+            Self::HokCrystalJade => 2.0,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Dota2Misty => "STYLE D GOUACHE",
+            Self::LolPainterly => "LOL PAINTERLY",
+            Self::HokCrystalJade => "HOK JADE",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Controls {
     pub movement: Vec2,
@@ -56,6 +96,7 @@ pub struct Controls {
     pub attack_pulse: bool,
     pub toggle_4_3: bool,
     pub toggle_lens: bool,
+    pub cycle_river_style: bool,
     pub cycle_hero_next: bool,
     pub cycle_hero_prev: bool,
     pub quit: bool,
@@ -73,6 +114,7 @@ pub struct WorldSim {
     pub reveal_timer: f32,
     pub stealth: StealthState,
     pub camera_mode: CameraMode,
+    pub river_style: RiverStyle,
     pub preview_4_3: bool,
     pub lens_distortion: bool,
     pub quit: bool,
@@ -108,6 +150,7 @@ impl WorldSim {
             reveal_timer: 0.0,
             stealth: StealthState::Visible,
             camera_mode: CameraMode::MobaPlay,
+            river_style: RiverStyle::Dota2Misty,
             preview_4_3: false,
             lens_distortion: true,
             quit: false,
@@ -155,6 +198,9 @@ impl WorldSim {
         }
         if input.toggle_lens {
             self.lens_distortion = !self.lens_distortion;
+        }
+        if input.cycle_river_style {
+            self.river_style = self.river_style.next();
         }
         if input.cycle_hero_next {
             self.cycle_starter(1);
@@ -261,6 +307,9 @@ impl WorldSim {
             }
             CameraMode::RedForgeClose => {
                 ([50.0, 22.0, -38.0], [70.0, 2.6, -70.0], 46.0)
+            }
+            CameraMode::BlueRadiantClose => {
+                ([-46.0, 24.0, 56.0], [-71.0, 2.6, 71.0], 46.0)
             }
         }
     }

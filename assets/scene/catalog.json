@@ -2,7 +2,7 @@
   "version": 1,
   "project": "Sid9017/gizlet-hok (Emerald Gorge)",
   "reused_element_count": 31,
-  "milestone1_tripo_slots": 21,
+  "milestone1_tripo_slots": 18,
   "reused_element": [
     {
       "id": "tripo_01_arch",
@@ -442,318 +442,291 @@
   "milestone1_custom": [
     {
       "id": "BB01",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "blue_building",
       "mesh": "props/bb01_blue_tower_obelisk.glb",
       "texture": "props/bb01_blue_tower_obelisk_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 3200,
       "bounds_m": [
-        3.2,
-        6.2,
-        3.2
+        4.166,
+        7.002,
+        4.232
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 5400
     },
     {
       "id": "BB02",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "blue_building",
       "mesh": "props/bb02_blue_nexus_monolith.glb",
       "texture": "props/bb02_blue_nexus_monolith_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 4400,
       "bounds_m": [
-        4.8,
-        7.8,
-        4.8
+        6.656,
+        4.155,
+        6.8
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 5994
     },
     {
       "id": "BB03",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "blue_building",
       "mesh": "props/bb03_blue_fountain_shrine.glb",
       "texture": "props/bb03_blue_fountain_shrine_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 3600,
       "bounds_m": [
-        7.0,
-        5.5,
-        5.0
+        7.181,
+        6.609,
+        7.401
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 5393
     },
     {
       "id": "BB04",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "blue_building",
       "mesh": "props/bb04_blue_highground_gate.glb",
       "texture": "props/bb04_blue_highground_gate_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 2600,
       "bounds_m": [
-        6.8,
-        3.8,
-        2.2
+        1.401,
+        3.998,
+        1.401
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 3200
     },
     {
       "id": "RB01",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_building",
       "mesh": "props/rb01_red_tower_steam.glb",
       "texture": "props/rb01_red_tower_steam_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 3400,
       "bounds_m": [
-        3.2,
-        6.2,
-        3.2
+        3.644,
+        7.005,
+        3.686
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 5394
     },
     {
       "id": "RB02",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_building",
       "mesh": "props/rb02_red_nexus_furnace.glb",
       "texture": "props/rb02_red_nexus_furnace_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 4600,
       "bounds_m": [
-        4.8,
-        7.8,
-        4.8
+        6.627,
+        5.074,
+        6.794
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 5999
     },
     {
       "id": "RB03",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_building",
       "mesh": "props/rb03_red_forge_fountain.glb",
       "texture": "props/rb03_red_forge_fountain_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 3800,
       "bounds_m": [
-        7.0,
-        5.5,
-        5.0
+        7.382,
+        5.959,
+        7.029
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 5393
     },
     {
       "id": "RB04",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_building",
       "mesh": "props/rb04_red_highground_gate.glb",
       "texture": "props/rb04_red_highground_gate_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 2800,
       "bounds_m": [
-        6.8,
-        3.8,
-        2.2
+        2.101,
+        4.007,
+        2.092
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 3196
     },
     {
       "id": "RE01",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_env",
       "mesh": "props/re01_red_brick_wall_segment.glb",
       "texture": "props/re01_red_brick_wall_segment_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 1400,
       "bounds_m": [
-        4.4,
-        1.3,
-        1.0
+        4.597,
+        2.024,
+        1.204
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 2799
     },
     {
       "id": "RE02",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_env",
       "mesh": "props/re02_red_iron_stair_ramp.glb",
       "texture": "props/re02_red_iron_stair_ramp_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 1800,
       "bounds_m": [
-        4.8,
-        1.8,
-        2.6
+        5.052,
+        3.054,
+        4.048
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 2993
     },
     {
       "id": "RE03",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_env",
       "mesh": "props/re03_red_truss_river_bridge.glb",
       "texture": "props/re03_red_truss_river_bridge_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 3000,
       "bounds_m": [
-        3.4,
-        1.6,
-        11.0
+        6.036,
+        3.329,
+        11.204
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 4398
     },
     {
       "id": "RE04",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_env",
       "mesh": "props/re04_red_steam_chimney_tower.glb",
       "texture": "props/re04_red_steam_chimney_tower_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 2400,
       "bounds_m": [
-        2.6,
-        8.5,
-        2.6
+        3.866,
+        8.406,
+        3.374
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 3997
     },
     {
       "id": "RE05",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_env",
       "mesh": "props/re05_red_slag_cliff_buttress.glb",
       "texture": "props/re05_red_slag_cliff_buttress_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 2400,
       "bounds_m": [
-        3.8,
-        2.8,
-        3.8
+        3.92,
+        2.437,
+        2.791
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 4218
     },
     {
       "id": "RE06",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_env",
       "mesh": "props/re06_red_iron_pipe_arch.glb",
       "texture": "props/re06_red_iron_pipe_arch_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 2600,
       "bounds_m": [
-        3.8,
-        2.8,
-        1.4
+        4.195,
+        2.955,
+        0.927
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 3999
     },
     {
       "id": "RE07",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_env",
       "mesh": "props/re07_red_coal_slag_boulder.glb",
       "texture": "props/re07_red_coal_slag_boulder_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 1600,
       "bounds_m": [
-        1.6,
-        1.1,
-        1.6
+        1.772,
+        0.891,
+        1.845
       ],
-      "status": "procedural_standin_pending_tripo"
-    },
-    {
-      "id": "RE08",
-      "origin": "gizlet_hok_milestone1_tripo",
-      "category": "red_env",
-      "mesh": "props/re08_red_gear_scrap_pile.glb",
-      "texture": "props/re08_red_gear_scrap_pile_rgba.png",
-      "tripo_model": "H3.5",
-      "target_tris": 2000,
-      "bounds_m": [
-        2.2,
-        1.2,
-        1.8
-      ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 3595
     },
     {
       "id": "RE09",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_env",
       "mesh": "props/re09_red_furnace_lamp_post.glb",
       "texture": "props/re09_red_furnace_lamp_post_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 1800,
       "bounds_m": [
-        0.9,
-        1.8,
-        0.9
+        0.984,
+        2.136,
+        1.027
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 2600
     },
     {
       "id": "RE10",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_env",
       "mesh": "props/re10_red_charred_ironwood_tree.glb",
       "texture": "props/re10_red_charred_ironwood_tree_rgba.png",
-      "tripo_model": "P2.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 3600,
       "bounds_m": [
-        4.8,
-        5.0,
-        4.8
+        5.127,
+        5.167,
+        2.872
       ],
-      "status": "procedural_standin_pending_tripo"
-    },
-    {
-      "id": "RE11",
-      "origin": "gizlet_hok_milestone1_tripo",
-      "category": "red_env",
-      "mesh": "props/re11_red_dry_reed_bush.glb",
-      "texture": "props/re11_red_dry_reed_bush_rgba.png",
-      "tripo_model": "H3.5",
-      "target_tris": 1600,
-      "bounds_m": [
-        2.0,
-        2.1,
-        1.8
-      ],
-      "status": "procedural_standin_pending_tripo"
-    },
-    {
-      "id": "RE12",
-      "origin": "gizlet_hok_milestone1_tripo",
-      "category": "red_env",
-      "mesh": "props/re12_red_steam_vent_grate.glb",
-      "texture": "props/re12_red_steam_vent_grate_rgba.png",
-      "tripo_model": "H3.0",
-      "target_tris": 1200,
-      "bounds_m": [
-        1.6,
-        0.2,
-        1.6
-      ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 4684
     },
     {
       "id": "PR01",
-      "origin": "gizlet_hok_milestone1_tripo",
+      "origin": "gizlet_hok_milestone1_gizmodel_triposg_hy21",
       "category": "red_prop",
       "mesh": "props/pr01_red_steam_healing_valve.glb",
       "texture": "props/pr01_red_steam_healing_valve_rgba.png",
-      "tripo_model": "H3.0",
+      "tripo_model": "gizmodel:triposg+hy2.1",
       "target_tris": 1400,
       "bounds_m": [
-        1.4,
-        1.2,
-        1.4
+        1.262,
+        1.45,
+        1.329
       ],
-      "status": "procedural_standin_pending_tripo"
+      "status": "ready_glb",
+      "tris": 2798
     }
   ]
 }

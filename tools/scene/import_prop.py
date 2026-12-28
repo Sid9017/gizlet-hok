@@ -196,7 +196,86 @@ def make_matte(high):
                         node.inputs[inp_name].default_value = val
 
 
-def process_one(asset_id, in_glb, out_dir, target_tris, target_axis, target_len, rot_y_deg=0.0, tex_size=1024):
+def cull_interior_cavities(low, diag):
+    """Deletes completely enclosed double-wall interior cavity faces produced by SDF/marching-cubes
+    3D generators (e.g. TripoSG) before decimation, UV unwrap, and Cycles AO bake.
+    Uses 1-ring neighbor dilation so deep exterior crevices are never mistakenly removed."""
+    fib = []
+    ga = math.pi * (3.0 - math.sqrt(5.0))
+    for i in range(32):
+        y = 1.0 - (i / 31.0) * 2.0
+        r = math.sqrt(max(0.0, 1.0 - y * y))
+        th = ga * i
+        fib.append(Vector((math.cos(th) * r, y, math.sin(th) * r)).normalized())
+
+    bm = bmesh.new()
+    bm.from_mesh(low.data)
+    bm.faces.ensure_lookup_table()
+    bm.verts.ensure_lookup_table()
+    eps = max(1e-4, diag * 0.0012)
+
+    visible = [False] * len(bm.faces)
+    for f in bm.faces:
+        c = f.calc_center_median()
+        n = f.normal.normalized()
+        if n.length < 0.5:
+            continue
+        for d in fib:
+            if d.dot(n) > 0.10:
+                hit, _, _, _ = low.ray_cast(c + n * eps, d)
+                if not hit:
+                    visible[f.index] = True
+                    break
+
+    # 1-ring dilation along shared manifold edges so deep exterior crevices & joints stay watertight
+    keep = list(visible)
+    for f in bm.faces:
+        if visible[f.index]:
+            continue
+        for e in f.edges:
+            for nf in e.link_faces:
+                if visible[nf.index]:
+                    keep[f.index] = True
+                    break
+            if keep[f.index]:
+                break
+
+    to_del = [f for f in bm.faces if not keep[f.index]]
+    if to_del and len(to_del) < len(bm.faces) * 0.85:
+        bmesh.ops.delete(bm, geom=to_del, context="FACES")
+        print(f"Culled {len(to_del)}/{len(visible)} enclosed interior cavity faces", flush=True)
+
+    # Drop tiny disconnected floating debris shards (< 1.5% of total mesh faces)
+    bm.faces.ensure_lookup_table()
+    vis_c = set()
+    comps = []
+    for f in bm.faces:
+        if f.index in vis_c:
+            continue
+        st = [f]
+        comp = []
+        vis_c.add(f.index)
+        while st:
+            cur = st.pop()
+            comp.append(cur)
+            for e in cur.edges:
+                for nf in e.link_faces:
+                    if nf.index not in vis_c:
+                        vis_c.add(nf.index)
+                        st.append(nf)
+        comps.append(comp)
+    total_f = len(bm.faces)
+    debris = [f for comp in comps if len(comp) < max(24, int(total_f * 0.015)) for f in comp]
+    if debris and len(debris) < total_f * 0.25:
+        bmesh.ops.delete(bm, geom=debris, context="FACES")
+        print(f"Removed {len(debris)} floating debris shard faces", flush=True)
+
+    bm.to_mesh(low.data)
+    low.data.update()
+    bm.free()
+
+
+def process_one(asset_id, in_glb, out_dir, target_tris, target_axis, target_len, rot_y_deg=0.0, tex_size=1024, cull_interior=False, sink_z=0.0):
     """Imports one Tripo model. Returns what came of it, one entry per part."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = configure_cycles_metal()
@@ -205,15 +284,19 @@ def process_one(asset_id, in_glb, out_dir, target_tris, target_axis, target_len,
         BENDS[asset_id](high)
     else:
         settle(high, target_axis, target_len)
+    if abs(sink_z) > 1e-4:
+        pts = points_of(high)
+        pts[:, 2] = np.maximum(pts[:, 2] - sink_z, -0.06)
+        move_points(high, pts)
     if asset_id in EYES:
         draw_eyes(high, EYES[asset_id], OTHER_INK.get(asset_id, INK))
     make_matte(high)
     if asset_id not in SPLITS:
-        return [make_game_mesh(scene, asset_id, high, out_dir, target_tris, tex_size)]
+        return [make_game_mesh(scene, asset_id, high, out_dir, target_tris, tex_size, cull_interior=cull_interior)]
     made = []
     for part in SPLITS[asset_id](high):
         at = (0.0, 0.0, 0.0) if part.get("stays") else seat(part["mesh"], part.get("middle"))
-        info = make_game_mesh(scene, part["id"], part["mesh"], out_dir, part["tris"], part.get("tex", tex_size))
+        info = make_game_mesh(scene, part["id"], part["mesh"], out_dir, part["tris"], part.get("tex", tex_size), cull_interior=cull_interior)
         made.append({**info, "at_m": [round(v, 4) for v in at]})
     return made
 
@@ -295,7 +378,7 @@ def look_outward(low, diag):
     low.data.update()
 
 
-def make_game_mesh(scene, asset_id, high, out_dir, target_tris, tex_size):
+def make_game_mesh(scene, asset_id, high, out_dir, target_tris, tex_size, cull_interior=False):
     """Reduces `high`, bakes its colours and nooks into one texture, and writes both files."""
     pts = points_of(high)
     diag = max(float(np.linalg.norm(pts.max(axis=0) - pts.min(axis=0))), 0.5)
@@ -307,11 +390,15 @@ def make_game_mesh(scene, asset_id, high, out_dir, target_tris, tex_size):
 
     bm = bmesh.new()
     bm.from_mesh(low.data)
-    # Weld exact UV-seam duplicate vertices only; preserve Tripo's outward face winding
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=max(1e-5, diag * 0.00005))
+    # Weld UV-seam duplicate vertices so decimation & cavity culling see clean connected shells
+    weld_dist = max(1e-4, diag * 0.00015) if cull_interior else max(1e-5, diag * 0.00005)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=weld_dist)
     bm.to_mesh(low.data)
     bm.free()
     low.data.update()
+
+    if cull_interior:
+        cull_interior_cavities(low, diag)
 
     bpy.ops.object.select_all(action="DESELECT")
     low.select_set(True)
@@ -476,6 +563,8 @@ def main():
     ap.add_argument("--size", type=float, default=1.6, help="Target size in meters along --axis")
     ap.add_argument("--rot-y", type=float, default=0.0, help="Optional Y-up yaw rotation in degrees")
     ap.add_argument("--tex-size", type=int, default=1024, help="Baked RGBA texture size (default: 1024)")
+    ap.add_argument("--cull-interior", action="store_true", help="Cull enclosed interior cavity faces before decimation & AO bake")
+    ap.add_argument("--sink-z", type=float, default=0.0, help="Optional vertical seat offset (m) to flush floating underside stubs")
     ap.add_argument("--batch-dir", help="Batch directory containing raw Chapter 1 Tripo GLBs")
     ap.add_argument("--only", help="Numbers of the models to take from --batch-dir, e.g. 29,30 (default: all)")
     ap.add_argument("--out-dir", default=DEFAULT_PROPS_DIR, help="Output directory (default: assets/scene/props)")
@@ -489,11 +578,11 @@ def main():
                 continue
             src = next((p for p in (os.path.join(args.batch_dir, c) for c in candidates) if os.path.exists(p)), None)
             if src:
-                jobs.append((asset_id, src, args.out_dir, tris, axis, length, rot_y, dots_along(asset_id, args.tex_size)))
+                jobs.append((asset_id, src, args.out_dir, tris, axis, length, rot_y, dots_along(asset_id, args.tex_size), args.cull_interior, args.sink_z))
             else:
                 print(f"SKIP {asset_id}: not found in {args.batch_dir}", flush=True)
     elif args.id and args.input:
-        jobs = [(args.id, args.input, args.out_dir, args.tris, args.axis, args.size, args.rot_y, args.tex_size)]
+        jobs = [(args.id, args.input, args.out_dir, args.tris, args.axis, args.size, args.rot_y, args.tex_size, args.cull_interior, args.sink_z)]
     else:
         ap.error("Specify either (--id AND --input) for single-prop import, or --batch-dir for batch import.")
 

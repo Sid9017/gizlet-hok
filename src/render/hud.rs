@@ -54,8 +54,8 @@ pub fn draw_hud(sim: &WorldSim, screen_w: i32, screen_h: i32, fps: i32) {
         );
     }
 
-    // Top-left status bar: Mode + Hero + Stride Telemetry
-    let bar_w = if compact { 430 } else { 490 };
+    // Top-left status bar: Mode + River Style + Hero + Stride Telemetry
+    let bar_w = if compact { 460 } else { 575 };
     let bar_h = 54;
     unsafe {
         r::DrawRectangleRounded(
@@ -85,9 +85,9 @@ pub fn draw_hud(sim: &WorldSim, screen_w: i32, screen_h: i32, fps: i32) {
 
     let h = sim.hero();
     let title = format!(
-        "EMERALD GORGE M1  |  {}  |  LENS {}  |  {} FPS",
+        "EMERALD GORGE  |  {}  |  RIVER: {}  |  {} FPS",
         sim.camera_mode.label(),
-        if sim.lens_distortion { "WIDE" } else { "FLAT" },
+        sim.river_style.label(),
         fps
     );
     draw_text(&title, margin_x + 12, margin_y + 8, 14, col(126, 232, 234, 255));
@@ -158,11 +158,11 @@ pub fn draw_hud(sim: &WorldSim, screen_w: i32, screen_h: i32, fps: i32) {
 
     // Bottom-right Compact Gamepad Prompt Bar
     let keys = if compact {
-        "[Stick] Walk [Y] Mount [X] Cam [F5] Lens [Start] 4:3"
+        "[Stick] Walk [Y] Mount [X] Cam [F5] Lens [F6] River"
     } else {
-        "[WASD/Stick] Walk  [Y] Mount  [A] Reveal  [X] Cam  [F5] Lens  [L1/R1] Hero  [Start] 4:3"
+        "[WASD/Stick] Walk  [Y] Mount  [X] Cam  [F5] Lens  [F6] River Style  [L1/R1] Hero  [Start] 4:3"
     };
-    let kw = if compact { 375 } else { 610 };
+    let kw = if compact { 395 } else { 680 };
     let kx = right_edge - kw - margin_y;
     let ky = screen_h - 32 - margin_y;
     unsafe {

@@ -37,9 +37,9 @@ impl TerrainGeometry {
 }
 
 fn build_ground_chunks(shader: r::Shader) -> Vec<r::Model> {
-    // 4 quadrants of 96x96 cells = 192x192 total (~1.20m resolution across 232m x 232m!),
-    // each chunk has 97*97 = 9,409 verts (strictly u16-safe for R36S Mali-G31!).
-    let n = 96usize;
+    // 4 quadrants of 120x120 cells = 240x240 total (~0.96m resolution across 232m x 232m!)
+    // for crisp sculpted Dota 2 sunken riverbanks and stairs (`14,641` verts/chunk, strictly u16-safe!).
+    let n = 120usize;
     let half = SCENIC_HALF;
     let mut models = Vec::with_capacity(4);
 
@@ -122,9 +122,9 @@ fn build_water_model(shader: r::Shader) -> r::Model {
     let mut colors = Vec::new();
     let mut indices = Vec::new();
 
-    // Central diagonal jade river ribbon across playable & outer gorge
-    let nx = 104usize;
-    let nz = 104usize;
+    // Central diagonal sunken river ribbon extending cleanly past shoreline so Beer-Lambert alpha fades to 0.0!
+    let nx = 140usize;
+    let nz = 140usize;
     let half = SCENIC_HALF - 4.0;
     let mut grid_idx: Vec<Option<u16>> = vec![None; (nx + 1) * (nz + 1)];
 
@@ -132,8 +132,8 @@ fn build_water_model(shader: r::Shader) -> r::Model {
         for ix in 0..=nx {
             let x = -half + (ix as f32 / nx as f32) * (half * 2.0);
             let z = -half + (iz as f32 / nz as f32) * (half * 2.0);
-            if river_center_dist(x, z) < 15.0 {
-                let d = (river_depth(x, z) / 0.74).clamp(0.0, 1.0);
+            if river_center_dist(x, z) < 16.5 {
+                let d = (river_depth(x, z) / 1.20).clamp(0.0, 1.0);
                 let id = positions.len() as u16;
                 grid_idx[iz * (nx + 1) + ix] = Some(id);
                 positions.push([x, WATER_SURFACE_Y, z]);

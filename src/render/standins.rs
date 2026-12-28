@@ -238,12 +238,11 @@ pub fn build_standin(kind: AssetKind, shader: r::Shader) -> StandinModel {
             e.add_crystal([0.0, 3.2, -0.6], 0.55, 1.5, cyan_glow);
         }
         AssetKind::Bb04BlueHighgroundGate => {
-            b.add_box([-3.6, 1.9, 0.0], [1.3, 3.8, 1.4], stone);
-            b.add_box([3.6, 1.9, 0.0], [1.3, 3.8, 1.4], stone);
-            b.add_box([-3.6, 3.9, 0.0], [1.45, 0.3, 1.5], moss);
-            b.add_box([3.6, 3.9, 0.0], [1.45, 0.3, 1.5], moss);
-            e.add_crystal([-3.6, 2.7, 0.72], 0.24, 0.65, cyan_glow);
-            e.add_crystal([3.6, 2.7, 0.72], 0.24, 0.65, cyan_glow);
+            // Single sculpted Radiant bastion gate pillar + warm flame brazier (placed as L/R flanking pairs!)
+            b.add_prism([0.0, 0.0], 0.0, 0.55, 0.92, 0.80, 4, stone_dark);
+            b.add_prism([0.0, 0.0], 0.55, 3.35, 0.68, 0.58, 4, stone);
+            b.add_prism([0.0, 0.0], 3.35, 3.68, 0.76, 0.72, 4, moss);
+            e.add_crystal([0.0, 3.95, 0.0], 0.36, 0.65, amber_glow);
         }
         AssetKind::Rb01RedTower => {
             // Slender monumental Red terracotta steam-cannon tower (`r = 1.45m`, total height ~7.1m)
@@ -282,12 +281,11 @@ pub fn build_standin(kind: AssetKind, shader: r::Shader) -> StandinModel {
             e.add_box([0.0, 2.2, -1.2], [3.1, 2.6, 0.6], forge_glow);
         }
         AssetKind::Rb04RedHighgroundGate => {
-            b.add_box([-3.6, 1.9, 0.0], [1.4, 3.8, 1.4], brick);
-            b.add_box([3.6, 1.9, 0.0], [1.4, 3.8, 1.4], brick);
-            b.add_box([-3.6, 3.7, 0.0], [1.6, 0.5, 1.6], iron);
-            b.add_box([3.6, 3.7, 0.0], [1.6, 0.5, 1.6], iron);
-            e.add_box([-3.6, 2.6, 0.72], [0.42, 0.75, 0.2], amber_glow);
-            e.add_box([3.6, 2.6, 0.72], [0.42, 0.75, 0.2], amber_glow);
+            // Single sculpted Dire iron bastion gate pillar + coal brazier (placed as L/R flanking pairs!)
+            b.add_prism([0.0, 0.0], 0.0, 0.55, 0.94, 0.82, 4, iron);
+            b.add_prism([0.0, 0.0], 0.55, 3.35, 0.70, 0.60, 4, brick);
+            b.add_prism([0.0, 0.0], 3.35, 3.72, 0.78, 0.72, 4, iron);
+            e.add_crystal([0.0, 3.98, 0.0], 0.38, 0.66, forge_glow);
         }
         AssetKind::Re01RedBrickWall => {
             b.add_box([0.0, 0.65, 0.0], [4.3, 1.3, 0.95], brick);
