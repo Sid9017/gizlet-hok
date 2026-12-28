@@ -205,16 +205,16 @@ pub fn build_standin(kind: AssetKind, shader: r::Shader) -> StandinModel {
 
     match kind {
         AssetKind::Bb01BlueTower => {
-            // Tiered dry-stone obelisk + moss cap + floating spinning cyan crystal (6.2m)
-            b.add_prism([0.0, 0.0], 0.0, 0.8, 1.85, 1.55, 8, stone_dark);
-            b.add_prism([0.0, 0.0], 0.8, 4.1, 1.25, 0.78, 6, stone);
-            b.add_prism([0.0, 0.0], 4.1, 4.5, 1.15, 1.05, 6, moss);
+            // Slender monumental MOBA dry-stone obelisk (`r = 1.45m`, total height ~7.1m = 3.4x hero!)
+            b.add_prism([0.0, 0.0], 0.0, 0.72, 1.50, 1.24, 8, stone_dark);
+            b.add_prism([0.0, 0.0], 0.72, 4.95, 1.02, 0.62, 6, stone);
+            b.add_prism([0.0, 0.0], 4.95, 5.32, 0.94, 0.86, 6, moss);
             for i in 0..4 {
                 let a = i as f32 * std::f32::consts::FRAC_PI_2;
-                b.add_box([a.cos() * 1.15, 1.8, a.sin() * 1.15], [0.45, 2.6, 0.45], stone_dark);
+                b.add_box([a.cos() * 0.92, 2.0, a.sin() * 0.92], [0.34, 3.0, 0.34], stone_dark);
             }
-            s.add_crystal([0.0, 0.0, 0.0], 0.68, 1.9, cyan_glow);
-            spin_off = [0.0, 5.45, 0.0];
+            s.add_crystal([0.0, 0.0, 0.0], 0.56, 1.75, cyan_glow);
+            spin_off = [0.0, 6.30, 0.0];
         }
         AssetKind::Bb02BlueNexus => {
             // Grand circular mossy stone dais + 4 leaning monolith pillars + giant cyan heart crystal (7.8m)
@@ -246,19 +246,18 @@ pub fn build_standin(kind: AssetKind, shader: r::Shader) -> StandinModel {
             e.add_crystal([3.6, 2.7, 0.72], 0.24, 0.65, cyan_glow);
         }
         AssetKind::Rb01RedTower => {
-            // Red terracotta brick steam-cannon tower + oxidized cast-iron bands + spinning gear & ember core
-            b.add_prism([0.0, 0.0], 0.0, 0.9, 1.9, 1.65, 8, iron);
-            b.add_prism([0.0, 0.0], 0.9, 4.3, 1.35, 1.05, 8, brick);
-            b.add_prism([0.0, 0.0], 2.5, 2.85, 1.42, 1.42, 8, iron);
-            b.add_prism([0.0, 0.0], 4.3, 4.8, 1.45, 1.25, 8, iron);
+            // Slender monumental Red terracotta steam-cannon tower (`r = 1.45m`, total height ~7.1m)
+            b.add_prism([0.0, 0.0], 0.0, 0.78, 1.52, 1.28, 8, iron);
+            b.add_prism([0.0, 0.0], 0.78, 4.95, 1.06, 0.76, 8, brick);
+            b.add_prism([0.0, 0.0], 2.85, 3.20, 1.10, 1.10, 8, iron);
+            b.add_prism([0.0, 0.0], 4.95, 5.42, 1.14, 0.96, 8, iron);
             for i in 0..4 {
                 let a = i as f32 * std::f32::consts::FRAC_PI_2;
-                b.add_box([a.cos() * 1.15, 2.5, a.sin() * 1.15], [0.36, 3.8, 0.36], iron);
+                b.add_box([a.cos() * 0.92, 2.75, a.sin() * 0.92], [0.28, 4.1, 0.28], iron);
             }
-            // Side wooden gear & ember core
-            b.add_box([1.35, 3.0, 0.0], [0.35, 1.6, 1.6], timber);
-            s.add_crystal([0.0, 0.0, 0.0], 0.72, 1.75, forge_glow);
-            spin_off = [0.0, 5.45, 0.0];
+            b.add_box([1.05, 3.45, 0.0], [0.28, 1.35, 1.35], timber);
+            s.add_crystal([0.0, 0.0, 0.0], 0.58, 1.65, forge_glow);
+            spin_off = [0.0, 6.32, 0.0];
         }
         AssetKind::Rb02RedNexus => {
             // Terracotta & cast-iron octagonal forge core + 4 piston arms + spinning molten core (7.8m)
@@ -394,24 +393,25 @@ pub fn build_standin(kind: AssetKind, shader: r::Shader) -> StandinModel {
     }
 }
 
-/// Build a simple stylized adult-proportioned (6.8 head) matte hero stand-in for Milestone 1
+/// Build a clean stylized adult-proportioned (6.8 head) hooded matte hero stand-in for Milestone 1
 /// stride-lock & tall-grass stealth verification (until Milestone 2 Tripo hero models arrive).
 pub fn build_hero_standin(shader: r::Shader) -> r::Model {
     let mut b = MeshBuilder::new();
-    // Normalized height ~1.0m, scaled by `hero.height_m` at draw time
-    // Boots & legs
-    b.add_box([-0.10, 0.22, 0.0], [0.11, 0.44, 0.13], [46, 48, 56]);
-    b.add_box([0.10, 0.22, 0.0], [0.11, 0.44, 0.13], [46, 48, 56]);
-    // Torso & cloak
-    b.add_prism([0.0, 0.0], 0.42, 0.78, 0.20, 0.24, 6, [225, 225, 225]);
-    b.add_box([0.0, 0.62, -0.14], [0.36, 0.44, 0.08], [185, 185, 195]);
-    // Shoulders
-    b.add_box([-0.24, 0.72, 0.0], [0.14, 0.14, 0.16], [240, 240, 240]);
-    b.add_box([0.24, 0.72, 0.0], [0.14, 0.14, 0.16], [240, 240, 240]);
-    // Head & hood
-    b.add_prism([0.0, 0.0], 0.80, 0.99, 0.13, 0.10, 7, [235, 235, 235]);
-    // Twin forward blades/weapon silhouette
-    b.add_box([0.28, 0.52, 0.22], [0.06, 0.08, 0.44], [140, 235, 242]);
-    b.add_box([-0.28, 0.52, 0.22], [0.06, 0.08, 0.44], [140, 235, 242]);
+    // Normalized height = 1.0m, scaled by `hero.height_m` (~2.0m) at draw time
+    // Boots & stance legs
+    b.add_prism([-0.085, 0.02], 0.0, 0.44, 0.062, 0.052, 6, [44, 46, 54]);
+    b.add_prism([0.085, -0.02], 0.0, 0.44, 0.062, 0.052, 6, [44, 46, 54]);
+    // Tapered cloak skirt & torso
+    b.add_prism([0.0, -0.02], 0.24, 0.78, 0.24, 0.17, 7, [178, 174, 192]);
+    b.add_prism([0.0, 0.01], 0.42, 0.79, 0.16, 0.21, 7, [230, 228, 236]);
+    // Mantle / pauldron scarf
+    b.add_prism([0.0, 0.0], 0.70, 0.82, 0.26, 0.17, 7, [202, 196, 214]);
+    // Hooded head & crest
+    b.add_prism([0.0, 0.01], 0.80, 0.99, 0.125, 0.082, 7, [238, 236, 242]);
+    // Swept arms & held twin spectral blades angled cleanly downward at sides
+    b.add_prism([-0.21, -0.02], 0.44, 0.74, 0.050, 0.066, 6, [188, 184, 202]);
+    b.add_prism([0.21, -0.02], 0.44, 0.74, 0.050, 0.066, 6, [188, 184, 202]);
+    b.add_prism([-0.26, 0.04], 0.24, 0.48, 0.014, 0.036, 4, [126, 234, 240]);
+    b.add_prism([0.26, 0.04], 0.24, 0.48, 0.014, 0.036, 4, [126, 234, 240]);
     b.build(shader)
 }

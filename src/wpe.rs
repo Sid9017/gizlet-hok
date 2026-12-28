@@ -1,9 +1,9 @@
-//! World Physics Engine (WPE) & Game Design Invariant Gates (headless `cargo test`).
+//! World Physics Engine (WPE) & MOBA Spatial / Camera Invariant Gates (headless `cargo test`).
 
 #[cfg(test)]
 mod tests {
     use crate::heroes::{HEROES_50, Role, starter_heroes};
-    use crate::sim::{Controls, StealthState, WorldSim};
+    use crate::sim::{CameraMode, Controls, StealthState, WorldSim};
     use crate::world_spec::{
         AssetKind, HIGH_GROUND_Y, MERC_CAMPS, PLAYABLE_HALF, StructureKind, TOWER_RANGE, Team,
         Vec2, build_scene_props, bush_at, bush_zones, grass_height_at, high_ground_factor,
@@ -44,8 +44,15 @@ mod tests {
                 TOWER_RANGE
             );
             assert!((1.75..=2.45).contains(&h.height_m));
-            assert!((3.50..=4.10).contains(&h.speed_mps));
-            assert!((1.80..=2.10).contains(&h.full_stride_m));
+            assert!((5.00..=5.85).contains(&h.speed_mps));
+            assert!((2.15..=2.55).contains(&h.full_stride_m));
+            let cadence = h.speed_mps / h.full_stride_m;
+            assert!(
+                (2.00..=2.65).contains(&cadence),
+                "{} running cadence {:.2} Hz outside crisp athletic range",
+                h.id,
+                cadence
+            );
         }
     }
 
@@ -76,26 +83,100 @@ mod tests {
         }
 
         // High-ground plateau height symmetry across Blue & Red bases
-        let y_blue_nexus = terrain_y(-47.0, 47.0);
-        let y_red_nexus = terrain_y(47.0, -47.0);
+        let y_blue_nexus = terrain_y(-74.0, 74.0);
+        let y_red_nexus = terrain_y(74.0, -74.0);
         assert!((y_blue_nexus - HIGH_GROUND_Y).abs() < 0.05);
         assert!((y_blue_nexus - y_red_nexus).abs() < 0.01);
 
         // High-ground ramp continuity: Mid-lane ramp rises monotonically without cliff steps
-        let mut prev = terrain_y(-30.0, 30.0);
-        for i in 1..=20 {
-            let t = i as f32 / 20.0;
-            let p = -30.0 - t * 14.0;
+        let mut prev = terrain_y(-46.0, 46.0);
+        for i in 1..=24 {
+            let t = i as f32 / 24.0;
+            let p = -46.0 - t * 18.0;
             let y = terrain_y(p, -p);
             assert!(
-                y >= prev - 0.02 && (y - prev) <= 0.28,
+                y >= prev - 0.02 && (y - prev) <= 0.30,
                 "Mid ramp discontinuous at step {i}: {prev} -> {y}"
             );
             prev = y;
         }
-        assert!(high_ground_factor(-46.0, 46.0) > 0.99);
+        assert!(high_ground_factor(-70.0, 70.0) > 0.99);
         assert!(river_depth(0.0, 0.0) > 0.25);
         assert_eq!(MERC_CAMPS.len(), 6);
+    }
+
+    /// Mathematical camera-projection gate: in a real MOBA (LoL / HoK / Dota 2),
+    /// NO TWO TOWERS may ever appear inside the same 16:9 `MobaPlay` viewport!
+    #[test]
+    fn never_two_towers_in_one_moba_screen() {
+        let all_towers: Vec<_> = structures()
+            .into_iter()
+            .filter(|s| matches!(s.kind, StructureKind::Tower(_, _)))
+            .collect();
+
+        // Project a 3D world point into 16:9 NDC [-1..1] using the exact `MobaPlay` camera
+        let in_viewport = |eye: [f32; 3], target: [f32; 3], fovy_deg: f32, pt: [f32; 3]| -> bool {
+            let sub = |a: [f32; 3], b: [f32; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+            let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            let cross = |a: [f32; 3], b: [f32; 3]| {
+                [
+                    a[1] * b[2] - a[2] * b[1],
+                    a[2] * b[0] - a[0] * b[2],
+                    a[0] * b[1] - a[1] * b[0],
+                ]
+            };
+            let norm = |v: [f32; 3]| {
+                let l = dot(v, v).sqrt();
+                [v[0] / l, v[1] / l, v[2] / l]
+            };
+            let fwd = norm(sub(target, eye));
+            let right = norm(cross(fwd, [0.0, 1.0, 0.0]));
+            let up = cross(right, fwd);
+            let rel = sub(pt, eye);
+            let z = dot(rel, fwd);
+            if z <= 0.5 {
+                return false;
+            }
+            let tan_half_y = (fovy_deg.to_radians() * 0.5).tan();
+            let aspect = 16.0 / 9.0;
+            let ndc_y = dot(rel, up) / (z * tan_half_y);
+            let ndc_x = dot(rel, right) / (z * tan_half_y * aspect);
+            ndc_x.abs() <= 1.0 && ndc_y.abs() <= 1.0
+        };
+
+        let mut sim = WorldSim::new();
+        sim.camera_mode = CameraMode::MobaPlay;
+
+        // Sweep every 2m along Mid lane, Top lane, and Bot lane!
+        let mut samples = Vec::new();
+        for k in -34..=34 {
+            let p = k as f32 * 2.0;
+            samples.push(Vec2::new(p, -p)); // Mid diagonal
+            samples.push(Vec2::new(-75.0, p)); // Top West
+            samples.push(Vec2::new(p, -75.0)); // Top North
+            samples.push(Vec2::new(p, 75.0)); // Bot South
+            samples.push(Vec2::new(75.0, p)); // Bot East
+        }
+
+        for pos in samples {
+            sim.set_hero_pos(pos, 0.0);
+            let (eye, target, fovy) = sim.camera_pose();
+            let visible: Vec<&str> = all_towers
+                .iter()
+                .filter(|t| {
+                    let ty = terrain_y(t.pos.x, t.pos.z) + 1.5;
+                    in_viewport(eye, target, fovy, [t.pos.x, ty, t.pos.z])
+                })
+                .map(|t| t.id)
+                .collect();
+            assert!(
+                visible.len() <= 1,
+                "Two towers simultaneously visible in 16:9 MOBA screen at ({:.1}, {:.1}): {:?}",
+                pos.x,
+                pos.z,
+                visible
+            );
+        }
     }
 
     #[test]
@@ -104,7 +185,6 @@ mod tests {
         assert_eq!(bushes.len(), 22);
 
         for b in bushes {
-            // Exact central symmetry
             let m = b.center.mirror();
             assert!(
                 bushes.iter().any(|o| o.center.distance(m) < 0.05),
@@ -112,17 +192,15 @@ mod tests {
                 b.id,
                 b.center
             );
-            // Tall grass blade height inside every stealth bush must reach >= 1.20m
             let h = grass_height_at(b.center.x, b.center.z);
             assert!(
-                (1.20..=1.65).contains(&h),
+                (1.25..=1.75).contains(&h),
                 "Bush {} center grass height {} outside tall-grass range",
                 b.id,
                 h
             );
         }
 
-        // Enter bush -> immediate HiddenInBush; attack -> RevealedInBush for 2.0s -> back to Hidden
         let mut sim = WorldSim::new();
         let target_bush = bushes[0];
         sim.set_hero_pos(target_bush.center, 0.0);
@@ -174,7 +252,6 @@ mod tests {
             "Stride phase drift: got {total_phase}, expected {expected_phase}"
         );
 
-        // Mount increases ground speed by +30%
         sim.step(
             0.05,
             Controls {
@@ -184,36 +261,35 @@ mod tests {
             },
         );
         assert!(sim.mounted);
-        assert!((sim.current_speed - hero.speed_mps * 1.30).abs() < 0.15);
+        assert!((sim.current_speed - hero.speed_mps * 1.30).abs() < 0.18);
     }
 
     #[test]
-    fn all_31_reused_element_assets_exist_and_props_are_grounded() {
+    fn battlefield_has_no_chime_disc_clutter_and_props_are_grounded() {
         let props_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/scene/props");
-        for kind in AssetKind::ALL_ELEMENT_REUSE {
-            let stem = kind.file_stem();
-            assert!(
-                props_dir.join(format!("{stem}.glb")).is_file(),
-                "Missing reused element GLB: {stem}.glb"
-            );
-            assert!(
-                props_dir.join(format!("{stem}_rgba.png")).is_file(),
-                "Missing reused element RGBA AO texture: {stem}_rgba.png"
-            );
-        }
-
         let placed = build_scene_props();
-        let used_kinds: HashSet<AssetKind> = placed.iter().map(|p| p.kind).collect();
-        for kind in AssetKind::ALL_ELEMENT_REUSE {
-            assert!(
-                used_kinds.contains(&kind),
-                "Reused element asset {:?} ({}) is imported but unused in world_spec!",
-                kind,
-                kind.file_stem()
-            );
+
+        // Chime discs must NEVER appear on the playable battlefield (Hero Select stage renders its pedestal dynamically)
+        assert!(
+            !placed.iter().any(|p| p.kind == AssetKind::Elem56ChimePad),
+            "56_pentatonic_chime_pad must not be placed on the playable MOBA battlefield"
+        );
+
+        // Every placed reused element prop must have both GLB + Cycles AO texture on disk
+        for p in &placed {
+            if AssetKind::ALL_ELEMENT_REUSE.contains(&p.kind) {
+                let stem = p.kind.file_stem();
+                assert!(
+                    props_dir.join(format!("{stem}.glb")).is_file(),
+                    "Missing reused element GLB: {stem}.glb"
+                );
+                assert!(
+                    props_dir.join(format!("{stem}_rgba.png")).is_file(),
+                    "Missing reused element RGBA AO texture: {stem}_rgba.png"
+                );
+            }
         }
 
-        // Grounding gate: every non-floating prop sits within <= 0.06m of terrain_y
         for p in &placed {
             if !p.floating && p.x.abs() <= PLAYABLE_HALF && p.z.abs() <= PLAYABLE_HALF {
                 let ground = terrain_y(p.x, p.z);

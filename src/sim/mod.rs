@@ -31,8 +31,8 @@ impl CameraMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::MobaPlay => "MOBA 48.7 DEG",
-            Self::Overview => "128M OVERVIEW",
+            Self::MobaPlay => "MOBA 52 DEG",
+            Self::Overview => "176M OVERVIEW",
             Self::HeroSelectStage => "3D HERO STAGE",
             Self::RedForgeClose => "RED STEAM-FORGE",
         }
@@ -55,6 +55,7 @@ pub struct Controls {
     pub toggle_mount: bool,
     pub attack_pulse: bool,
     pub toggle_4_3: bool,
+    pub toggle_lens: bool,
     pub cycle_hero_next: bool,
     pub cycle_hero_prev: bool,
     pub quit: bool,
@@ -73,6 +74,7 @@ pub struct WorldSim {
     pub stealth: StealthState,
     pub camera_mode: CameraMode,
     pub preview_4_3: bool,
+    pub lens_distortion: bool,
     pub quit: bool,
     pub props: Vec<PropPlacement>,
     pub colliders: Vec<SolidCollider>,
@@ -88,7 +90,7 @@ impl WorldSim {
     pub fn new() -> Self {
         let props = build_scene_props();
         let colliders = solid_colliders(&props);
-        let start = Vec2::new(-12.0, 12.0);
+        let start = Vec2::new(-16.5, 16.5);
         // Default to J01 Ravenscar (index 20) from Starter 10
         let hero_index = HEROES_50
             .iter()
@@ -107,6 +109,7 @@ impl WorldSim {
             stealth: StealthState::Visible,
             camera_mode: CameraMode::MobaPlay,
             preview_4_3: false,
+            lens_distortion: true,
             quit: false,
             props,
             colliders,
@@ -149,6 +152,9 @@ impl WorldSim {
         }
         if input.toggle_4_3 {
             self.preview_4_3 = !self.preview_4_3;
+        }
+        if input.toggle_lens {
+            self.lens_distortion = !self.lens_distortion;
         }
         if input.cycle_hero_next {
             self.cycle_starter(1);
@@ -231,28 +237,30 @@ impl WorldSim {
     }
 
     /// Camera `(eye, target, fovy)` for the active mode.
+    /// Calibrated to LoL / Honor of Kings / Dota 2 proportions:
+    /// `pitch = 52 deg`, mild wide-angle `fovy = 50 deg`, closer `R = 13.6m` ->
+    /// hero occupies ~11-12% screen height, visible ground ~22.5m x 17.5m (16:9),
+    /// mathematically guaranteeing NEVER 2 towers in 1 screen!
     pub fn camera_pose(&self) -> ([f32; 3], [f32; 3], f32) {
         match self.camera_mode {
             CameraMode::MobaPlay => {
-                // Authentic 48.7° MOBA pitch: atan2(18.8, 16.5) = 48.73°
                 let tx = self.hero_pos.x;
-                let ty = self.hero_y + 0.8;
+                let ty = self.hero_y + 0.85;
                 let tz = self.hero_pos.z;
-                ([tx, ty + 18.8, tz + 16.5], [tx, ty, tz], 40.0)
+                // R = 13.6m at 52 deg pitch: Y = 10.72m, Z = 8.37m
+                ([tx, ty + 10.72, tz + 8.37], [tx, ty, tz], 50.0)
             }
             CameraMode::Overview => {
-                // High dramatic panoramic overview framed inside the 168m gorge rim
-                ([-4.0, 64.0, 72.0], [0.0, 0.0, -2.0], 44.0)
+                ([-6.0, 94.0, 104.0], [0.0, 0.0, -3.0], 45.0)
             }
             CameraMode::HeroSelectStage => {
-                // Live 3D Hero Select stage: hero stands on mossy stone pedestal (-16.5, +19.5)
-                // looking NE across the jade river toward the distant Red Steam-Forge citadel!
+                // Dedicated scenic forest overlook beside the jade river looking NE toward Red Forge!
                 let (px, pz) = HERO_SELECT_PEDESTAL;
-                let py = terrain_y(px, pz) + 0.35;
-                ([px - 4.2, py + 2.2, pz + 4.2], [px + 0.4, py + 1.05, pz - 0.4], 38.0)
+                let py = terrain_y(px, pz) + 0.36;
+                ([px - 4.0, py + 2.05, pz + 4.0], [px + 0.4, py + 1.05, pz - 0.4], 40.0)
             }
             CameraMode::RedForgeClose => {
-                ([28.0, 20.5, -20.0], [44.0, 2.2, -44.0], 42.0)
+                ([50.0, 22.0, -38.0], [70.0, 2.6, -70.0], 46.0)
             }
         }
     }

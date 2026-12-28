@@ -45,34 +45,34 @@ impl ShotHarness {
         sim.preview_4_3 = false;
         match self.step {
             0 => {
-                // Full 128m x 128m Nature vs Steam-Forge overview
+                // Full 176m x 176m Nature vs Steam-Forge panoramic overview
                 sim.camera_mode = CameraMode::Overview;
-                sim.set_hero_pos(Vec2::new(-12.0, 12.0), -0.78);
+                sim.set_hero_pos(Vec2::new(-16.5, 16.5), -0.78);
             }
             1 => {
-                // Authentic 48.7 deg MOBA mid-lane & jade river crossing
+                // Calibrated 52 deg Wide-Angle MOBA Mid Lane beside Blue Mid T1 (proving NEVER 2 towers in 1 screen!)
                 sim.camera_mode = CameraMode::MobaPlay;
-                sim.set_hero_pos(Vec2::new(-3.5, 3.5), -0.78);
+                sim.set_hero_pos(Vec2::new(-18.5, 18.5), -0.78);
             }
             2 => {
-                // Blue Primal Nature high-ground base showcasing reused element Tripo assets
+                // Mid-river crossing & lush element-grade velvet grass / ragged lane verge comparison shot
                 sim.camera_mode = CameraMode::MobaPlay;
-                sim.set_hero_pos(Vec2::new(-36.0, 36.0), -0.78);
+                sim.set_hero_pos(Vec2::new(-12.5, 10.5), -0.78);
             }
             3 => {
-                // Tall-Grass MOBA Stealth Bush close-up (hero inside mid-river bush #0, HIDDEN IN BUSH!)
+                // Tall-Grass MOBA Stealth Bush close-up (hero inside mid-river bush #0, HIDDEN IN BUSH, 4:3 safe guide!)
                 sim.camera_mode = CameraMode::MobaPlay;
                 let b0 = bush_zones()[0];
                 sim.set_hero_pos(b0.center, 0.4);
                 sim.preview_4_3 = true;
             }
             4 => {
-                // Red Steam-Forge Industrial base, brick towers, iron ramp & chimneys
+                // Northeast Red Steam-Forge Industrial base, brick towers, iron ramp & chimneys with soft shadows
                 sim.camera_mode = CameraMode::RedForgeClose;
-                sim.set_hero_pos(Vec2::new(36.0, -36.0), 2.35);
+                sim.set_hero_pos(Vec2::new(45.0, -45.0), 2.35);
             }
             5 => {
-                // Live 3D Hero Select stage on reused mossy stone pedestal beside the jade river
+                // Live 3D Hero Select stage on mossy stone pedestal beside the jade river
                 sim.camera_mode = CameraMode::HeroSelectStage;
             }
             _ => {}
@@ -161,6 +161,7 @@ impl App {
             toggle_mount: pressed(Button::Y) || key_pressed(r::KeyboardKey::KEY_M),
             attack_pulse: pressed(Button::A) || key_pressed(r::KeyboardKey::KEY_SPACE),
             toggle_4_3: pressed(Button::Start) || key_pressed(r::KeyboardKey::KEY_F4),
+            toggle_lens: pressed(Button::Select) || key_pressed(r::KeyboardKey::KEY_F5),
             cycle_hero_next: pressed(Button::R1) || key_pressed(r::KeyboardKey::KEY_E),
             cycle_hero_prev: pressed(Button::L1) || key_pressed(r::KeyboardKey::KEY_Q),
             quit: key_pressed(r::KeyboardKey::KEY_ESCAPE),

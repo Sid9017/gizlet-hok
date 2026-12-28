@@ -55,7 +55,7 @@ pub fn draw_hud(sim: &WorldSim, screen_w: i32, screen_h: i32, fps: i32) {
     }
 
     // Top-left status bar: Mode + Hero + Stride Telemetry
-    let bar_w = if compact { 330 } else { 420 };
+    let bar_w = if compact { 430 } else { 490 };
     let bar_h = 54;
     unsafe {
         r::DrawRectangleRounded(
@@ -85,8 +85,9 @@ pub fn draw_hud(sim: &WorldSim, screen_w: i32, screen_h: i32, fps: i32) {
 
     let h = sim.hero();
     let title = format!(
-        "EMERALD GORGE M1  |  {}  |  {} FPS",
+        "EMERALD GORGE M1  |  {}  |  LENS {}  |  {} FPS",
         sim.camera_mode.label(),
+        if sim.lens_distortion { "WIDE" } else { "FLAT" },
         fps
     );
     draw_text(&title, margin_x + 12, margin_y + 8, 14, col(126, 232, 234, 255));
@@ -104,13 +105,13 @@ pub fn draw_hud(sim: &WorldSim, screen_w: i32, screen_h: i32, fps: i32) {
     // Top-right Tall-Grass Stealth State Badge
     let (badge_txt, bg, border, fg) = match sim.stealth {
         StealthState::HiddenInBush(id) => (
-            format!("STEALTH · HIDDEN IN BUSH #{:02}", id + 1),
+            format!("STEALTH | HIDDEN IN BUSH #{:02}", id + 1),
             col(16, 62, 54, 230),
             col(86, 236, 198, 255),
             col(152, 255, 224, 255),
         ),
         StealthState::RevealedInBush(id) => (
-            format!("BUSH #{:02} · REVEALED {:.1}s", id + 1, sim.reveal_timer),
+            format!("BUSH #{:02} | REVEALED {:.1}s", id + 1, sim.reveal_timer),
             col(78, 42, 16, 230),
             col(248, 176, 72, 255),
             col(255, 224, 152, 255),
@@ -157,11 +158,11 @@ pub fn draw_hud(sim: &WorldSim, screen_w: i32, screen_h: i32, fps: i32) {
 
     // Bottom-right Compact Gamepad Prompt Bar
     let keys = if compact {
-        "[Stick] Walk [Y] Mount [X] Cam [Start] 4:3"
+        "[Stick] Walk [Y] Mount [X] Cam [F5] Lens [Start] 4:3"
     } else {
-        "[WASD/Stick] Walk  [Y] Mount  [A] Reveal  [X] Camera  [L1/R1] Hero  [Start] 4:3"
+        "[WASD/Stick] Walk  [Y] Mount  [A] Reveal  [X] Cam  [F5] Lens  [L1/R1] Hero  [Start] 4:3"
     };
-    let kw = if compact { 325 } else { 540 };
+    let kw = if compact { 375 } else { 610 };
     let kx = right_edge - kw - margin_y;
     let ky = screen_h - 32 - margin_y;
     unsafe {
@@ -425,7 +426,7 @@ fn draw_hero_select_overlay(sim: &WorldSim, screen_w: i32, screen_h: i32) {
         col(36, 46, 44, 255),
     );
     draw_text(
-        &format!("AA Range: {:.1} m  (< 8.2m Tower)", cur.aa_range_m),
+        &format!("AA Range: {:.1} m  (< 9.2m Tower)", cur.aa_range_m),
         rx + 16,
         pad + 138,
         14,
@@ -453,7 +454,7 @@ fn draw_hero_select_overlay(sim: &WorldSim, screen_w: i32, screen_h: i32) {
         col(58, 54, 44, 255),
     );
     draw_text(
-        "Real-time 128m Emerald Gorge",
+        "Real-time 176m Emerald Gorge",
         rx + 16,
         pad + 256,
         13,
@@ -488,7 +489,7 @@ fn draw_hero_select_overlay(sim: &WorldSim, screen_w: i32, screen_h: i32) {
         );
     }
     draw_text(
-        "A · LOCK IN & ENTER 5v5",
+        "[A] LOCK IN & ENTER 5v5",
         rx + 36,
         btn_y + 12,
         14,

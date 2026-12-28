@@ -1,25 +1,26 @@
-//! Single Source of Truth for the 128m x 128m playable (+ 168m x 168m scenic)
-//! Emerald Gorge MOBA battlefield:
+//! Single Source of Truth for the 176m x 176m playable (+ 232m x 232m scenic)
+//! Emerald Gorge MOBA battlefield calibrated to League of Legends / Honor of Kings / Dota 2:
 //! - Southwest (Blue Side): Primal Ancient Forest Nature (`-X, +Z`)
 //! - Northeast (Red Side): Matte Storybook Steam-Forge Industry (`+X, -Z`)
-//! - Central diagonal jade river (`x == z`, width 11.0m)
-//! - Three 10.5m lanes (Top, Mid, Bot), +1.8m high-ground bases with 3 ramps each
-//! - 18 symmetrical towers (8.2m range), 2 nexuses, 6 healing wells, 4 merc camps, 2 river bosses
-//! - 22 symmetrical MOBA tall-grass stealth bushes (`SoftFoliage`, height 1.35..1.65m)
+//! - Central diagonal jade river (`x == z`, width 12.5m)
+//! - Three clean unobstructed 12.0m lanes (Top, Mid, Bot), +2.2m high-ground bases with 3 ramps each
+//! - 18 symmetrical towers (9.2m range, 31m-38m inter-tower spacing -> NEVER 2 towers in 1 screen!)
+//! - 22 symmetrical MOBA tall-grass stealth bushes (`SoftFoliage`, height 1.45..1.75m)
 
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
-pub const PLAYABLE_HALF: f32 = 64.0;
-pub const SCENIC_HALF: f32 = 84.0;
-pub const LANE_WIDTH: f32 = 10.5;
-pub const RIVER_HALF_WIDTH: f32 = 5.5;
+pub const PLAYABLE_HALF: f32 = 88.0;
+pub const SCENIC_HALF: f32 = 116.0;
+pub const LANE_WIDTH: f32 = 12.0;
+pub const RIVER_HALF_WIDTH: f32 = 6.25;
 pub const WATER_SURFACE_Y: f32 = -0.18;
-pub const RIVER_BED_Y: f32 = -0.88;
-pub const HIGH_GROUND_Y: f32 = 1.80;
-pub const TOWER_RANGE: f32 = 8.2;
-pub const TOWER_COLLISION_R: f32 = 1.65;
-pub const NEXUS_COLLISION_R: f32 = 2.40;
-pub const HERO_SELECT_PEDESTAL: (f32, f32) = (-20.5, 16.5);
+pub const RIVER_BED_Y: f32 = -0.92;
+pub const HIGH_GROUND_Y: f32 = 2.20;
+pub const TOWER_RANGE: f32 = 9.2;
+pub const TOWER_COLLISION_R: f32 = 1.45;
+pub const NEXUS_COLLISION_R: f32 = 2.60;
+/// Dedicated scenic riverside forest overlook for the Live 3D Hero Select stage (completely off-lane!)
+pub const HERO_SELECT_PEDESTAL: (f32, f32) = (-26.0, 2.0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Team {
@@ -96,7 +97,7 @@ pub enum StructureKind {
 #[derive(Clone, Copy, Debug)]
 pub struct CampSpec {
     pub id: &'static str,
-    pub team_side: Option<Team>, // None = neutral river boss pit
+    pub team_side: Option<Team>,
     pub name: &'static str,
     pub pos: Vec2,
     pub radius: f32,
@@ -113,7 +114,6 @@ pub struct BushZone {
 }
 
 impl BushZone {
-    /// Oriented bounding box containment test for MOBA tall-grass stealth.
     pub fn contains(&self, x: f32, z: f32) -> bool {
         let dx = x - self.center.x;
         let dz = z - self.center.z;
@@ -122,11 +122,9 @@ impl BushZone {
         let lz = -dx * s + dz * c;
         let nx = lx / self.half_w;
         let nz = lz / self.half_d;
-        // Rounded stadium footprint matches natural bush silhouette without sharp box corners
         nx * nx + nz * nz <= 1.05
     }
 
-    /// Smooth `0..1` stealth bush density weight for lifting grass blade height in `sward` / terrain.
     pub fn weight(&self, x: f32, z: f32) -> f32 {
         let dx = x - self.center.x;
         let dz = z - self.center.z;
@@ -179,7 +177,7 @@ pub enum AssetKind {
     Elem56ChimePad,
     Elem63TrailStump,
 
-    // 21 Milestone 1 Custom Tripo Slots (drop-in GLB or matte gouache architectural stand-in)
+    // 21 Milestone 1 Custom Tripo Slots
     Bb01BlueTower,
     Bb02BlueNexus,
     Bb03BlueFountain,
@@ -238,7 +236,6 @@ impl AssetKind {
         Self::Elem63TrailStump,
     ];
 
-    /// Stem of `<stem>.glb` and `<stem>_rgba.png` under `assets/scene/props/`.
     pub fn file_stem(self) -> &'static str {
         match self {
             Self::Elem01DolmenArch => "01_dolmen_stone_arch",
@@ -296,8 +293,6 @@ impl AssetKind {
         }
     }
 
-    /// Material class matching `element/src/bin/hero3d/gouache.rs`:
-    /// `0` = stone/masonry/iron, `1` = wood/bark, `2` = foliage/normal-transfer canopy/reeds.
     pub fn mat_class(self) -> i32 {
         match self {
             Self::Elem16GrassTuft
@@ -369,7 +364,6 @@ pub fn hash2(x: f32, z: f32) -> f32 {
     h - h.floor()
 }
 
-/// Smooth value noise in `[0, 1]` for organic hills and micro-relief.
 pub fn vnoise(x: f32, z: f32) -> f32 {
     let ix = x.floor();
     let iz = z.floor();
@@ -384,7 +378,6 @@ pub fn vnoise(x: f32, z: f32) -> f32 {
     (a + (b - a) * ux) * (1.0 - uz) + (c + (d - c) * ux) * uz
 }
 
-/// Distance to a line segment `ab`.
 pub fn seg_dist(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     let abx = b.x - a.x;
     let abz = b.z - a.z;
@@ -403,79 +396,69 @@ pub fn seg_dist(p: Vec2, a: Vec2, b: Vec2) -> f32 {
 
 /// `0.0` = Southwest Blue Primal Nature, `1.0` = Northeast Red Steam-Forge Industry.
 pub fn biome_industry(x: f32, z: f32) -> f32 {
-    // Diagonal axis across the central river (`x - z == 0`).
     let diag = (x - z) * std::f32::consts::FRAC_1_SQRT_2;
-    let warp = (vnoise(x * 0.06 + 4.1, z * 0.06 - 2.3) - 0.5) * 4.5;
-    smoothstep(-8.0, 8.0, diag + warp)
+    let warp = (vnoise(x * 0.045 + 4.1, z * 0.045 - 2.3) - 0.5) * 5.0;
+    smoothstep(-9.0, 9.0, diag + warp)
 }
 
-/// Signed distance to the central diagonal river centerline (`x == z`), in meters.
 pub fn river_center_dist(x: f32, z: f32) -> f32 {
     let along = (x + z) * std::f32::consts::FRAC_1_SQRT_2;
-    let meander = (along * 0.065).sin() * 2.2;
+    let meander = (along * 0.05).sin() * 2.6;
     ((x - z) * std::f32::consts::FRAC_1_SQRT_2 - meander).abs()
 }
 
-/// River water depth (`> 0` inside river channel, `0` on dry land).
 pub fn river_depth(x: f32, z: f32) -> f32 {
-    // Keep the river cutting cleanly across the map from NW (-64,-64) to SE (+64,+64).
     let d = river_center_dist(x, z);
-    // Gentle widening at the two River Boss pits (-22,-22) and (+22,+22).
-    let nw_pit = (x + 22.0).hypot(z + 22.0);
-    let se_pit = (x - 22.0).hypot(z - 22.0);
-    let pit_expand = (1.0 - smoothstep(4.0, 10.5, nw_pit.min(se_pit))) * 2.6;
+    let nw_pit = (x + 32.0).hypot(z + 32.0);
+    let se_pit = (x - 32.0).hypot(z - 32.0);
+    let pit_expand = (1.0 - smoothstep(5.0, 12.5, nw_pit.min(se_pit))) * 3.2;
     let half_w = RIVER_HALF_WIDTH + pit_expand;
     if d >= half_w + 1.5 {
         return 0.0;
     }
-    let bank = 1.0 - smoothstep(half_w - 2.2, half_w + 1.2, d);
-    // Slight shallow ford at Mid-Lane crossing so minions/heroes splash across smoothly
-    let mid_ford = 1.0 - smoothstep(2.0, 7.5, (x + z).abs() * std::f32::consts::FRAC_1_SQRT_2);
+    let bank = 1.0 - smoothstep(half_w - 2.4, half_w + 1.3, d);
+    let mid_ford = 1.0 - smoothstep(2.5, 8.5, (x + z).abs() * std::f32::consts::FRAC_1_SQRT_2);
     let max_d = (WATER_SURFACE_Y - RIVER_BED_Y) * (1.0 - 0.42 * mid_ford);
     bank * max_d
 }
 
-/// High-ground factor in `[0, 1]` for both Blue SW (`-x + z`) and Red NE (`x - z`) bases.
-/// Exact point symmetry: `high_ground_factor(x, z) == high_ground_factor(-x, -z)`.
+/// High-ground factor in `[0, 1]` for SW Blue & NE Red bases (exact point symmetry).
 pub fn high_ground_factor(x: f32, z: f32) -> f32 {
-    // Blue corner (-64, +64): -x + z ranges up to 128. High-ground wall line sits around 70..77.
     let corner_metric = (-x + z).abs();
-    // Only apply in the SW (-x > 0 && z > 0) and NE (x > 0 && -z > 0) quadrants.
-    let in_base_quad = (x <= 8.0 && z >= -8.0) || (x >= -8.0 && z <= 8.0);
-    if !in_base_quad || corner_metric < 58.0 {
+    let in_base_quad = (x <= 10.0 && z >= -10.0) || (x >= -10.0 && z <= 10.0);
+    if !in_base_quad || corner_metric < 92.0 {
         return 0.0;
     }
-    // Check distance to the 3 symmetrical base ramp corridors (Mid, Top, Bot) so ramps rise smoothly.
     let ax = x.abs();
     let az = z.abs();
-    let mid_ramp = (ax - az).abs() < 6.5;
-    let side_ramp = (ax - 53.0).abs() < 6.5 || (az - 53.0).abs() < 6.5;
+    let mid_ramp = (ax - az).abs() < 7.5;
+    let side_ramp = (ax - 75.0).abs() < 7.5 || (az - 75.0).abs() < 7.5;
     if mid_ramp || side_ramp {
-        smoothstep(62.0, 77.0, corner_metric)
+        smoothstep(94.0, 114.0, corner_metric)
     } else {
-        smoothstep(68.2, 72.2, corner_metric)
+        smoothstep(103.0, 109.0, corner_metric)
     }
 }
 
-/// `0.0..1.0` factor indicating paved road/lane/base plaza (zero grass grows here).
+/// `0.0..1.0` paved road/lane/base plaza factor (grass does not grow on lanes).
 pub fn lane_road_factor(x: f32, z: f32) -> f32 {
     let p = Vec2::new(x, z);
     let half = LANE_WIDTH * 0.5;
-    let d_mid = seg_dist(p, Vec2::new(-52.0, 52.0), Vec2::new(52.0, -52.0));
-    let d_top_w = seg_dist(p, Vec2::new(-53.0, 38.0), Vec2::new(-53.0, -53.0));
-    let d_top_n = seg_dist(p, Vec2::new(-53.0, -53.0), Vec2::new(38.0, -53.0));
-    let d_bot_s = seg_dist(p, Vec2::new(-38.0, 53.0), Vec2::new(53.0, 53.0));
-    let d_bot_e = seg_dist(p, Vec2::new(53.0, 53.0), Vec2::new(53.0, -38.0));
+    let d_mid = seg_dist(p, Vec2::new(-76.0, 76.0), Vec2::new(76.0, -76.0));
+    let d_top_w = seg_dist(p, Vec2::new(-75.0, 56.0), Vec2::new(-75.0, -75.0));
+    let d_top_n = seg_dist(p, Vec2::new(-75.0, -75.0), Vec2::new(56.0, -75.0));
+    let d_bot_s = seg_dist(p, Vec2::new(-56.0, 75.0), Vec2::new(75.0, 75.0));
+    let d_bot_e = seg_dist(p, Vec2::new(75.0, 75.0), Vec2::new(75.0, -56.0));
 
-    // Jungle connecting lanes (5.8m wide)
-    let d_j1 = seg_dist(p, Vec2::new(-53.0, 4.0), Vec2::new(-28.0, 4.0));
-    let d_j2 = seg_dist(p, Vec2::new(-28.0, 4.0), Vec2::new(-16.0, 16.0));
-    let d_j3 = seg_dist(p, Vec2::new(-4.0, 28.0), Vec2::new(-4.0, 53.0));
-    let d_j4 = seg_dist(p, Vec2::new(-4.0, 28.0), Vec2::new(-16.0, 16.0));
-    let d_j5 = seg_dist(p, Vec2::new(53.0, -4.0), Vec2::new(28.0, -4.0));
-    let d_j6 = seg_dist(p, Vec2::new(28.0, -4.0), Vec2::new(16.0, -16.0));
-    let d_j7 = seg_dist(p, Vec2::new(4.0, -28.0), Vec2::new(4.0, -53.0));
-    let d_j8 = seg_dist(p, Vec2::new(4.0, -28.0), Vec2::new(16.0, -16.0));
+    // Jungle paths (6.4m wide)
+    let d_j1 = seg_dist(p, Vec2::new(-75.0, 8.0), Vec2::new(-40.0, 8.0));
+    let d_j2 = seg_dist(p, Vec2::new(-40.0, 8.0), Vec2::new(-23.0, 23.0));
+    let d_j3 = seg_dist(p, Vec2::new(-8.0, 40.0), Vec2::new(-8.0, 75.0));
+    let d_j4 = seg_dist(p, Vec2::new(-8.0, 40.0), Vec2::new(-23.0, 23.0));
+    let d_j5 = seg_dist(p, Vec2::new(75.0, -8.0), Vec2::new(40.0, -8.0));
+    let d_j6 = seg_dist(p, Vec2::new(40.0, -8.0), Vec2::new(23.0, -23.0));
+    let d_j7 = seg_dist(p, Vec2::new(8.0, -40.0), Vec2::new(8.0, -75.0));
+    let d_j8 = seg_dist(p, Vec2::new(8.0, -40.0), Vec2::new(23.0, -23.0));
 
     let main_d = d_mid.min(d_top_w).min(d_top_n).min(d_bot_s).min(d_bot_e);
     let jungle_d = d_j1
@@ -487,58 +470,49 @@ pub fn lane_road_factor(x: f32, z: f32) -> f32 {
         .min(d_j7)
         .min(d_j8);
 
-    let main_w = 1.0 - smoothstep(half - 1.2, half + 1.4, main_d);
-    let jungle_w = 1.0 - smoothstep(2.1, 3.6, jungle_d);
+    let main_w = 1.0 - smoothstep(half - 1.3, half + 1.5, main_d);
+    let jungle_w = 1.0 - smoothstep(2.4, 4.0, jungle_d);
 
-    // Base plazas on both high grounds
-    let blue_plaza = 1.0 - smoothstep(14.0, 19.0, p.distance(Vec2::new(-49.0, 49.0)));
-    let red_plaza = 1.0 - smoothstep(14.0, 19.0, p.distance(Vec2::new(49.0, -49.0)));
+    let blue_plaza = 1.0 - smoothstep(20.0, 27.0, p.distance(Vec2::new(-74.0, 74.0)));
+    let red_plaza = 1.0 - smoothstep(20.0, 27.0, p.distance(Vec2::new(74.0, -74.0)));
 
-    // 4 Mercenary camp circular clearings
     let mut camp_w: f32 = 0.0;
     for c in MERC_CAMPS {
-        camp_w = camp_w.max(1.0 - smoothstep(c.radius - 1.2, c.radius + 1.5, p.distance(c.pos)));
+        camp_w = camp_w.max(1.0 - smoothstep(c.radius - 1.4, c.radius + 1.6, p.distance(c.pos)));
     }
 
     main_w
-        .max(jungle_w * 0.85)
+        .max(jungle_w * 0.82)
         .max(blue_plaza)
         .max(red_plaza)
-        .max(camp_w * 0.90)
+        .max(camp_w * 0.88)
 }
 
-/// Exact world height `terrain_y(x, z)` in real meters (Y-up).
-/// Strictly point-symmetric inside playable bounds (`terrain_y(x,z) ≈ terrain_y(-x,-z)`).
 pub fn terrain_y(x: f32, z: f32) -> f32 {
     let hg = high_ground_factor(x, z) * HIGH_GROUND_Y;
     let r_depth = river_depth(x, z);
     let river_carve = if r_depth > 0.0 {
-        // Carve river smoothly below WATER_SURFACE_Y
         -(r_depth + 0.18) * (1.0 - high_ground_factor(x, z))
     } else {
         0.0
     };
 
-    // Scenic outer mountain & cliff frame beyond playable 64m edge so camera never sees void
     let edge = x.abs().max(z.abs());
-    let rim = if edge > PLAYABLE_HALF - 1.5 {
-        let t = smoothstep(PLAYABLE_HALF - 1.5, SCENIC_HALF - 2.0, edge);
-        // Symmetric radial ridgeline modulation
+    let rim = if edge > PLAYABLE_HALF - 2.0 {
+        let t = smoothstep(PLAYABLE_HALF - 2.0, SCENIC_HALF - 3.0, edge);
         let ang = z.atan2(x);
         let peak = 0.65 + 0.35 * ((ang * 5.0).sin() * 0.5 + 0.5);
-        // Keep river entry/exit gorge slightly lower at NW & SE
-        let gorge = 1.0 - 0.65 * (1.0 - smoothstep(6.0, 16.0, river_center_dist(x, z)));
-        t * (7.5 + 4.5 * peak) * gorge
+        let gorge = 1.0 - 0.65 * (1.0 - smoothstep(7.0, 18.0, river_center_dist(x, z)));
+        t * (9.5 + 5.5 * peak) * gorge
     } else {
         0.0
     };
 
-    // Subtle organic meadow undulation ONLY off-lane and off-river (symmetric!)
     let road = lane_road_factor(x, z);
     let micro = if road < 0.8 && r_depth == 0.0 && edge < PLAYABLE_HALF {
         let sx = x.abs();
         let sz = z.abs();
-        let wave = ((sx * 0.11).sin() * (sz * 0.11).cos()) * 0.14;
+        let wave = ((sx * 0.09).sin() * (sz * 0.09).cos()) * 0.14;
         wave * (1.0 - road) * (1.0 - high_ground_factor(x, z))
     } else {
         0.0
@@ -547,9 +521,8 @@ pub fn terrain_y(x: f32, z: f32) -> f32 {
     hg + river_carve + rim + micro
 }
 
-/// Surface normal of `terrain_y(x, z)` by central differences.
 pub fn terrain_normal(x: f32, z: f32) -> [f32; 3] {
-    let eps = 0.35;
+    let eps = 0.4;
     let hl = terrain_y(x - eps, z);
     let hr = terrain_y(x + eps, z);
     let hd = terrain_y(x, z - eps);
@@ -561,24 +534,25 @@ pub fn terrain_normal(x: f32, z: f32) -> [f32; 3] {
     [nx / len, ny / len, nz / len]
 }
 
-/// 18 Symmetrical Towers (9 Blue + 9 Red), 2 Nexuses, 2 Fountains, 6 Healing Wells.
+/// 18 Symmetrical Towers spaced 31m–38m apart (NEVER 2 towers in 1 MOBA screen!),
+/// plus 2 Nexuses, 2 Fountains, and 6 Healing Wells tucked cleanly beside the lane behind Tier-1 towers.
 pub fn structures() -> Vec<StructureSpec> {
     let mut out = Vec::with_capacity(28);
 
-    // Blue 9 Towers (Tier 1 outer, Tier 2 inner, Tier 3 highground)
+    // Blue 9 Towers (exact LoL/HoK spacing ratios scaled to 176m x 176m; >= 26.5m between ANY two towers!)
     let blue_towers: [(Lane, u8, Vec2); 9] = [
-        // Top (West edge)
-        (Lane::Top, 1, Vec2::new(-53.0, -18.0)),
-        (Lane::Top, 2, Vec2::new(-53.0, 10.0)),
-        (Lane::Top, 3, Vec2::new(-53.0, 31.0)),
-        // Mid (Diagonal SW)
-        (Lane::Mid, 1, Vec2::new(-16.0, 16.0)),
-        (Lane::Mid, 2, Vec2::new(-28.0, 28.0)),
-        (Lane::Mid, 3, Vec2::new(-38.5, 38.5)),
-        // Bot (South edge)
-        (Lane::Bot, 1, Vec2::new(18.0, 53.0)),
-        (Lane::Bot, 2, Vec2::new(-10.0, 53.0)),
-        (Lane::Bot, 3, Vec2::new(-31.0, 53.0)),
+        // Top (West edge, x = -75): spacing 36m (T1->T2) and 33m (T2->T3)
+        (Lane::Top, 1, Vec2::new(-75.0, -28.0)),
+        (Lane::Top, 2, Vec2::new(-75.0, 8.0)),
+        (Lane::Top, 3, Vec2::new(-75.0, 41.0)),
+        // Mid (Diagonal SW): spacing 32.5m (T1->T2), 31.1m (T2->T3), 59.4m across river (BT1<->RT1)
+        (Lane::Mid, 1, Vec2::new(-21.0, 21.0)),
+        (Lane::Mid, 2, Vec2::new(-44.0, 44.0)),
+        (Lane::Mid, 3, Vec2::new(-66.0, 66.0)),
+        // Bot (South edge, z = +75): spacing 36m (T1->T2) and 33m (T2->T3)
+        (Lane::Bot, 1, Vec2::new(28.0, 75.0)),
+        (Lane::Bot, 2, Vec2::new(-8.0, 75.0)),
+        (Lane::Bot, 3, Vec2::new(-41.0, 75.0)),
     ];
 
     for (idx, (lane, tier, pos)) in blue_towers.into_iter().enumerate() {
@@ -639,18 +613,18 @@ pub fn structures() -> Vec<StructureSpec> {
         id: "BLUE_NEXUS",
         team: Team::Blue,
         kind: StructureKind::Nexus,
-        pos: Vec2::new(-47.0, 47.0),
+        pos: Vec2::new(-76.5, 76.5),
         radius: NEXUS_COLLISION_R,
-        range: 9.0,
+        range: 9.8,
         yaw: -FRAC_PI_4,
     });
     out.push(StructureSpec {
         id: "RED_NEXUS",
         team: Team::Red,
         kind: StructureKind::Nexus,
-        pos: Vec2::new(47.0, -47.0),
+        pos: Vec2::new(76.5, -76.5),
         radius: NEXUS_COLLISION_R,
-        range: 9.0,
+        range: 9.8,
         yaw: 3.0 * FRAC_PI_4,
     });
 
@@ -659,8 +633,8 @@ pub fn structures() -> Vec<StructureSpec> {
         id: "BLUE_FOUNTAIN",
         team: Team::Blue,
         kind: StructureKind::Fountain,
-        pos: Vec2::new(-57.0, 57.0),
-        radius: 3.2,
+        pos: Vec2::new(-84.5, 84.5),
+        radius: 3.4,
         range: 0.0,
         yaw: -FRAC_PI_4,
     });
@@ -668,17 +642,17 @@ pub fn structures() -> Vec<StructureSpec> {
         id: "RED_FOUNTAIN",
         team: Team::Red,
         kind: StructureKind::Fountain,
-        pos: Vec2::new(57.0, -57.0),
-        radius: 3.2,
+        pos: Vec2::new(84.5, -84.5),
+        radius: 3.4,
         range: 0.0,
         yaw: 3.0 * FRAC_PI_4,
     });
 
-    // 6 Healing Wells (HotS-inspired, behind Tier-1 towers: 3 Blue dew basins + 3 Red steam valves)
+    // 6 Healing Wells neatly tucked on the safe inner verge behind Tier-1 towers (never blocking mid-road!)
     let blue_wells = [
-        ("BW_TOP", Vec2::new(-48.5, -13.5)),
-        ("BW_MID", Vec2::new(-21.0, 21.0)),
-        ("BW_BOT", Vec2::new(13.5, 48.5)),
+        ("BW_TOP", Vec2::new(-68.0, -17.5)),
+        ("BW_MID", Vec2::new(-32.5, 27.5)),
+        ("BW_BOT", Vec2::new(17.5, 68.0)),
     ];
     for (id, pos) in blue_wells {
         let r_id = match id {
@@ -714,66 +688,65 @@ pub const MERC_CAMPS: [CampSpec; 6] = [
         id: "BLUE_STAG_CAMP",
         team_side: Some(Team::Blue),
         name: "苍林水灵鹿营地",
-        pos: Vec2::new(-29.0, 4.0),
-        radius: 5.0,
+        pos: Vec2::new(-41.0, 8.0),
+        radius: 6.0,
     },
     CampSpec {
         id: "BLUE_TREANT_CAMP",
         team_side: Some(Team::Blue),
         name: "盘根古树灵营地",
-        pos: Vec2::new(-4.0, 29.0),
-        radius: 5.0,
+        pos: Vec2::new(-8.0, 41.0),
+        radius: 6.0,
     },
     CampSpec {
         id: "RED_HOUND_CAMP",
         team_side: Some(Team::Red),
         name: "发条齿轮猎犬营地",
-        pos: Vec2::new(29.0, -4.0),
-        radius: 5.0,
+        pos: Vec2::new(41.0, -8.0),
+        radius: 6.0,
     },
     CampSpec {
         id: "RED_GOLEM_CAMP",
         team_side: Some(Team::Red),
         name: "锅炉重甲巨像营地",
-        pos: Vec2::new(4.0, -29.0),
-        radius: 5.0,
+        pos: Vec2::new(8.0, -41.0),
+        radius: 6.0,
     },
     CampSpec {
         id: "NW_TORTOISE_BOSS",
         team_side: None,
         name: "西北河道古龟巨灵坑",
-        pos: Vec2::new(-22.0, -22.0),
-        radius: 6.2,
+        pos: Vec2::new(-32.0, -32.0),
+        radius: 7.5,
     },
     CampSpec {
         id: "SE_MECHTURTLE_BOSS",
         team_side: None,
         name: "东南河道机甲龟坑",
-        pos: Vec2::new(22.0, 22.0),
-        radius: 6.2,
+        pos: Vec2::new(32.0, 32.0),
+        radius: 7.5,
     },
 ];
 
-/// 22 Exact Point-Symmetric MOBA Tall-Grass Stealth Bushes (`SoftFoliage`, height 1.35..1.65m).
+/// 22 Exact Point-Symmetric MOBA Tall-Grass Stealth Bushes on dry land flanking all 3 lanes & jungle!
 pub fn bush_zones() -> [BushZone; 22] {
-    // 11 Blue/NW half bushes on dry land, each paired with its exact central mirror `(-x, -z)`.
     let half: [(Vec2, f32, f32, f32, BushBiome); 11] = [
-        // 1. Mid-lane flanking twin bush (dry bank adjacent to Mid & river crossing)
-        (Vec2::new(-16.0, -1.5), 4.2, 2.0, -FRAC_PI_4, BushBiome::RiverReed),
-        // 2-4. Top lane West stretch (3 bushes: outer lane pair + tri-bush)
-        (Vec2::new(-59.5, 4.0), 1.9, 4.6, 0.0, BushBiome::BlueForest),
-        (Vec2::new(-59.5, -24.0), 1.9, 4.6, 0.0, BushBiome::BlueForest),
-        (Vec2::new(-44.0, -22.0), 3.4, 2.0, 0.25, BushBiome::BlueForest),
-        // 5-7. Top lane North stretch (3 bushes: outer lane pair + tri-bush)
-        (Vec2::new(-24.0, -59.5), 4.6, 1.9, 0.0, BushBiome::RedDryReed),
-        (Vec2::new(4.0, -59.5), 4.6, 1.9, 0.0, BushBiome::RedDryReed),
-        (Vec2::new(-22.0, -44.0), 2.0, 3.4, -0.25, BushBiome::RedDryReed),
-        // 8-9. River bank & jungle entrance ambush bushes (dry side overlooking Boss pit)
-        (Vec2::new(-27.0, -8.0), 3.4, 1.9, FRAC_PI_4, BushBiome::RiverReed),
-        (Vec2::new(-34.5, -9.5), 3.2, 1.9, 0.3, BushBiome::BlueForest),
+        // 1. Mid-lane river flanking twin bush (dry bank right beside mid crossing)
+        (Vec2::new(-18.5, -2.0), 4.6, 2.2, -FRAC_PI_4, BushBiome::RiverReed),
+        // 2-4. Top lane West stretch (3 bushes: lane duo + tri-bush)
+        (Vec2::new(-82.5, 4.0), 2.1, 5.2, 0.0, BushBiome::BlueForest),
+        (Vec2::new(-82.5, -34.0), 2.1, 5.2, 0.0, BushBiome::BlueForest),
+        (Vec2::new(-62.0, -32.0), 4.0, 2.2, 0.25, BushBiome::BlueForest),
+        // 5-7. Top lane North stretch (3 bushes: lane duo + tri-bush)
+        (Vec2::new(-34.0, -82.5), 5.2, 2.1, 0.0, BushBiome::RedDryReed),
+        (Vec2::new(4.0, -82.5), 5.2, 2.1, 0.0, BushBiome::RedDryReed),
+        (Vec2::new(-32.0, -62.0), 2.2, 4.0, -0.25, BushBiome::RedDryReed),
+        // 8-9. River bank & jungle entrance ambush bushes overlooking NW Boss Pit
+        (Vec2::new(-38.0, -14.0), 3.8, 2.1, FRAC_PI_4, BushBiome::RiverReed),
+        (Vec2::new(-48.0, -14.0), 3.6, 2.1, 0.3, BushBiome::BlueForest),
         // 10-11. Blue jungle mercenary camp ambush bushes
-        (Vec2::new(-21.0, 8.0), 3.1, 1.8, -0.35, BushBiome::BlueForest),
-        (Vec2::new(-10.0, 35.0), 3.2, 1.8, 0.25, BushBiome::BlueForest),
+        (Vec2::new(-31.0, 14.0), 3.6, 2.0, -0.35, BushBiome::BlueForest),
+        (Vec2::new(-14.0, 50.0), 3.6, 2.0, 0.25, BushBiome::BlueForest),
     ];
 
     let mut out = [BushZone {
@@ -811,7 +784,6 @@ pub fn bush_zones() -> [BushZone; 22] {
     out
 }
 
-/// Returns the bush index if `(x, z)` lies inside one of the 22 MOBA stealth bushes.
 pub fn bush_at(x: f32, z: f32) -> Option<u8> {
     for b in bush_zones() {
         if b.contains(x, z) {
@@ -821,7 +793,6 @@ pub fn bush_at(x: f32, z: f32) -> Option<u8> {
     None
 }
 
-/// Maximum stealth bush density `[0, 1]` at `(x, z)` for lifting grass blades up to 1.65m.
 pub fn bush_weight_at(x: f32, z: f32) -> (f32, BushBiome) {
     let mut best = 0.0f32;
     let mut best_biome = BushBiome::BlueForest;
@@ -835,10 +806,29 @@ pub fn bush_weight_at(x: f32, z: f32) -> (f32, BushBiome) {
     (best, best_biome)
 }
 
-/// Grass blade height in meters at `(x, z)` — directly mirrors `element/src/bin/hero3d/sward.rs`
-/// `spot.length`, extended so the 22 MOBA stealth bushes grow tall (`1.35..1.65m`)!
+/// `0.0..1.0` worn earth / structure-pad mask shared by both terrain shader & instanced meadow
+/// (always `0.0` inside the 22 MOBA stealth bushes so tall grass stays dense right to its rim).
+pub fn road_wear_at(x: f32, z: f32) -> f32 {
+    let (bw, _) = bush_weight_at(x, z);
+    if bw > 0.08 {
+        return 0.0;
+    }
+    let mut w = lane_road_factor(x, z);
+    // Keep structure pads (towers, nexus, fountains, wells) cleanly cleared around their stone base
+    for s in structures() {
+        let d = (x - s.pos.x).hypot(z - s.pos.z);
+        let clear = 1.0 - smoothstep(s.radius + 0.5, s.radius + 2.0, d);
+        w = w.max(clear);
+    }
+    // Keep river bridge approaches & timber decks clear of grass blades
+    let d_nw_br = (x + 50.0).hypot(z + 50.0);
+    let d_se_br = (x - 50.0).hypot(z - 50.0);
+    w = w.max(1.0 - smoothstep(4.5, 7.0, d_nw_br.min(d_se_br)));
+    w
+}
+
 pub fn grass_height_at(x: f32, z: f32) -> f32 {
-    if x.abs() > PLAYABLE_HALF + 8.0 || z.abs() > PLAYABLE_HALF + 8.0 {
+    if x.abs() > PLAYABLE_HALF + 10.0 || z.abs() > PLAYABLE_HALF + 10.0 {
         return 0.0;
     }
     if river_depth(x, z) > 0.02 {
@@ -847,24 +837,27 @@ pub fn grass_height_at(x: f32, z: f32) -> f32 {
     let (bw, _) = bush_weight_at(x, z);
     if bw > 0.05 {
         let var = 0.90 + 0.20 * vnoise(x * 0.7, z * 0.7);
-        return (1.42 * bw * var).clamp(0.45, 1.65);
-    }
-    let road = lane_road_factor(x, z);
-    if road > 0.55 {
-        return 0.0;
+        return (1.58 * bw * var).clamp(0.55, 1.75);
     }
     let n = terrain_normal(x, z);
-    if n[1] < 0.84 {
+    if n[1] < 0.78 {
         return 0.0;
     }
-    let patch = 0.72 + 0.56 * vnoise(x * 0.14 + 3.0, z * 0.14 - 2.0);
-    (0.32 * patch * (1.0 - road * 1.4)).clamp(0.0, 0.44)
+    let road = road_wear_at(x, z);
+    if road > 0.92 {
+        return 0.0;
+    }
+    let patch = 0.78 + 0.44 * vnoise(x * 0.11 + 3.0, z * 0.11 - 2.0);
+    // Keep ankle-to-knee lush meadow right up to the organic ragged road border (like `element/meadow.rs`)
+    (0.46 * patch * (1.0 - smoothstep(0.55, 0.92, road))).clamp(0.0, 0.66)
 }
 
-/// Deterministic scene prop manifest placing all 31 reused `element` Tripo GLBs
-/// + all 21 Milestone 1 custom building/Red-Industry slots.
+/// Deterministic, clutter-free MOBA scene prop manifest:
+/// Every placed asset serves real MOBA readability, architecture, or scenic framing
+/// (ZERO random lane debris, ZERO chime discs on the battlefield — the Hero Select pedestal
+/// is rendered dynamically ONLY in `CameraMode::HeroSelectStage`!).
 pub fn build_scene_props() -> Vec<PropPlacement> {
-    let mut props = Vec::with_capacity(420);
+    let mut props = Vec::with_capacity(240);
 
     let put = |props: &mut Vec<PropPlacement>,
                kind: AssetKind,
@@ -888,7 +881,7 @@ pub fn build_scene_props() -> Vec<PropPlacement> {
         });
     };
 
-    // 1. Structures: 18 Towers + 2 Nexuses + 2 Fountains + 6 Healing Wells
+    // 1. Structures: 18 Symmetrical Towers + 2 Nexuses + 2 Fountains + 6 Healing Wells
     for s in structures() {
         let kind = match (s.team, s.kind) {
             (Team::Blue, StructureKind::Tower(_, _)) => AssetKind::Bb01BlueTower,
@@ -897,339 +890,214 @@ pub fn build_scene_props() -> Vec<PropPlacement> {
             (Team::Red, StructureKind::Nexus) => AssetKind::Rb02RedNexus,
             (Team::Blue, StructureKind::Fountain) => AssetKind::Bb03BlueFountain,
             (Team::Red, StructureKind::Fountain) => AssetKind::Rb03RedForgeFountain,
-            // Blue Healing Well directly reuses element 08_dew_stone_basin.glb!
             (Team::Blue, StructureKind::HealingWell) => AssetKind::Elem08DewBasin,
             (Team::Red, StructureKind::HealingWell) => AssetKind::Pr01RedSteamValve,
         };
         let sc = if matches!(s.kind, StructureKind::HealingWell) {
-            [1.15, 1.15, 1.15]
+            [1.05, 1.05, 1.05]
         } else {
             [1.0, 1.0, 1.0]
         };
         put(&mut props, kind, s.pos.x, s.pos.z, s.yaw, sc, s.radius);
     }
 
-    // 2. High-Ground Ramps (3 Blue reused 40_dry_stone_stair_flight + BB04 gates straddling ramp top; 3 Red RE02 + RB04)
+    // 2. High-Ground Ramps (3 Blue reused 40_dry_stone_stair_flight + BB04 gates; 3 Red RE02 + RB04)
     let blue_ramps = [
-        (Vec2::new(-53.0, 17.5), Vec2::new(-53.0, 20.5), 0.0),
-        (Vec2::new(-34.5, 34.5), Vec2::new(-36.5, 36.5), -FRAC_PI_4),
-        (Vec2::new(-17.5, 53.0), Vec2::new(-20.5, 53.0), -FRAC_PI_2),
+        (Vec2::new(-75.0, 32.0), Vec2::new(-75.0, 36.0), 0.0),
+        (Vec2::new(-53.5, 53.5), Vec2::new(-56.5, 56.5), -FRAC_PI_4),
+        (Vec2::new(-32.0, 75.0), Vec2::new(-36.0, 75.0), -FRAC_PI_2),
     ];
     for (p, gp, yaw) in blue_ramps {
-        put(
-            &mut props,
-            AssetKind::Elem40DryStoneStair,
-            p.x,
-            p.z,
-            yaw,
-            [1.25, 1.05, 1.35],
-            0.0,
-        );
-        put(
-            &mut props,
-            AssetKind::Bb04BlueHighgroundGate,
-            gp.x,
-            gp.z,
-            yaw,
-            [1.15, 1.0, 1.0],
-            0.0,
-        );
+        put(&mut props, AssetKind::Elem40DryStoneStair, p.x, p.z, yaw, [1.45, 1.28, 1.65], 0.0);
+        put(&mut props, AssetKind::Bb04BlueHighgroundGate, gp.x, gp.z, yaw, [1.32, 1.1, 1.0], 0.0);
         let rp = p.mirror();
         let rgp = gp.mirror();
-        put(
-            &mut props,
-            AssetKind::Re02RedIronStair,
-            rp.x,
-            rp.z,
-            yaw + PI,
-            [1.25, 1.05, 1.35],
-            0.0,
-        );
-        put(
-            &mut props,
-            AssetKind::Rb04RedHighgroundGate,
-            rgp.x,
-            rgp.z,
-            yaw + PI,
-            [1.15, 1.0, 1.0],
-            0.0,
-        );
+        put(&mut props, AssetKind::Re02RedIronStair, rp.x, rp.z, yaw + PI, [1.45, 1.28, 1.65], 0.0);
+        put(&mut props, AssetKind::Rb04RedHighgroundGate, rgp.x, rgp.z, yaw + PI, [1.32, 1.1, 1.0], 0.0);
     }
 
     // 3. High-Ground Perimeter Walls (Blue reused 54_ruin_curved_wall_segment vs Red RE01)
     let blue_walls = [
-        (Vec2::new(-45.0, 26.0), -0.78),
-        (Vec2::new(-41.0, 30.0), -0.78),
-        (Vec2::new(-30.0, 41.0), -0.78),
-        (Vec2::new(-26.0, 45.0), -0.78),
+        (Vec2::new(-67.0, 42.0), -0.78),
+        (Vec2::new(-62.0, 47.0), -0.78),
+        (Vec2::new(-47.0, 62.0), -0.78),
+        (Vec2::new(-42.0, 67.0), -0.78),
     ];
     for (p, yaw) in blue_walls {
-        put(&mut props, AssetKind::Elem54CurvedWall, p.x, p.z, yaw, [1.2, 1.45, 1.15], 1.4);
+        put(&mut props, AssetKind::Elem54CurvedWall, p.x, p.z, yaw, [1.35, 1.75, 1.25], 1.5);
         let rp = p.mirror();
-        put(&mut props, AssetKind::Re01RedBrickWall, rp.x, rp.z, yaw + PI, [1.2, 1.45, 1.15], 1.4);
+        put(&mut props, AssetKind::Re01RedBrickWall, rp.x, rp.z, yaw + PI, [1.35, 1.75, 1.25], 1.5);
     }
 
-    // 4. River Bridges (Blue NW crossing reused 44_saddle_timber_bridge; Red SE crossing RE03 iron truss)
-    put(&mut props, AssetKind::Elem44TimberBridge, -36.0, -36.0, -FRAC_PI_4, [1.15, 1.0, 1.18], 0.0);
-    put(&mut props, AssetKind::Re03RedTrussBridge, 36.0, 36.0, -FRAC_PI_4, [1.15, 1.0, 1.18], 0.0);
+    // 4. River Bridges (Blue NW reused 44_saddle_timber_bridge; Red SE RE03 iron truss)
+    put(&mut props, AssetKind::Elem44TimberBridge, -50.0, -50.0, -FRAC_PI_4, [1.25, 1.05, 1.32], 0.0);
+    put(&mut props, AssetKind::Re03RedTrussBridge, 50.0, 50.0, -FRAC_PI_4, [1.25, 1.05, 1.32], 0.0);
 
-    // 5. Riverbank Spinning Waterwheel Landmark (reused element 27_wooden_waterwheel_mill + forks!)
-    let (wx, wz) = (-11.5, -17.5);
-    let wy = WATER_SURFACE_Y + 0.55;
+    // 5. Spinning Riverbank Waterwheel Landmark (reused element 27_wooden_waterwheel_mill + forks!)
+    let (wx, wz) = (-16.0, -23.0);
     props.push(PropPlacement {
         kind: AssetKind::Elem27Waterwheel,
         x: wx,
-        y: wy,
+        y: WATER_SURFACE_Y + 0.58,
         z: wz,
         yaw: -FRAC_PI_4,
-        scale: [1.45, 1.45, 1.45],
+        scale: [1.55, 1.55, 1.55],
         tint: [1.0, 1.0, 1.0],
         floating: true,
-        solid_radius: 1.1,
+        solid_radius: 1.2,
         spin_speed: 0.72,
     });
     props.push(PropPlacement {
         kind: AssetKind::Elem27WaterwheelForks,
         x: wx,
-        y: WATER_SURFACE_Y - 0.15,
+        y: WATER_SURFACE_Y - 0.16,
         z: wz,
         yaw: -FRAC_PI_4,
-        scale: [1.45, 1.45, 1.45],
+        scale: [1.55, 1.55, 1.55],
         tint: [1.0, 1.0, 1.0],
         floating: true,
         solid_radius: 0.0,
         spin_speed: 0.0,
     });
 
-    // 6. Hero Select 3D Stage Mossy Stone Pedestal (reused 56_pentatonic_chime_pad) + Merc Camp Pads
-    put(
-        &mut props,
-        AssetKind::Elem56ChimePad,
-        HERO_SELECT_PEDESTAL.0,
-        HERO_SELECT_PEDESTAL.1,
-        0.0,
-        [1.35, 1.35, 1.35],
-        0.0,
-    );
-    for camp in MERC_CAMPS {
-        if camp.team_side == Some(Team::Blue) {
-            put(&mut props, AssetKind::Elem56ChimePad, camp.pos.x, camp.pos.z, 0.4, [1.4, 1.0, 1.4], 0.0);
-        }
-    }
-
-    // 7. Jungle Dividing Cliff Walls & Landmarks (Blue reused 42_layered_cliff_buttress vs Red RE05)
+    // 6. Jungle Dividing Cliff Walls (Blue reused 42_layered_cliff_buttress vs Red RE05)
     let blue_cliffs = [
-        (Vec2::new(-38.0, -4.0), 0.3, 1.35),
-        (Vec2::new(-34.0, -8.0), 1.1, 1.25),
-        (Vec2::new(-22.5, 1.5), -0.4, 1.25),
-        (Vec2::new(-38.0, 18.0), 0.7, 1.40),
-        (Vec2::new(-16.0, 34.0), -0.6, 1.30),
-        (Vec2::new(4.0, 38.0), 0.2, 1.35),
-        (Vec2::new(8.0, 34.0), 1.4, 1.20),
-        (Vec2::new(-2.0, 18.0), 0.9, 1.25),
+        (Vec2::new(-54.0, -4.0), 0.3, 1.55),
+        (Vec2::new(-48.0, -10.0), 1.1, 1.45),
+        (Vec2::new(-30.0, 12.0), -0.4, 1.40),
+        (Vec2::new(-55.0, 24.0), 0.7, 1.55),
+        (Vec2::new(-24.0, 48.0), -0.6, 1.45),
+        (Vec2::new(6.0, 54.0), 0.2, 1.55),
+        (Vec2::new(12.0, 48.0), 1.4, 1.40),
+        (Vec2::new(-4.0, 26.0), 0.9, 1.35),
+        (Vec2::new(-54.0, -40.0), 0.5, 1.50),
+        (Vec2::new(40.0, 54.0), -0.5, 1.50),
     ];
     for (p, yaw, sc) in blue_cliffs {
-        put(&mut props, AssetKind::Elem42CliffButtress, p.x, p.z, yaw, [sc, sc * 1.15, sc], 2.1 * sc);
+        put(&mut props, AssetKind::Elem42CliffButtress, p.x, p.z, yaw, [sc, sc * 1.18, sc], 2.1 * sc);
         let rp = p.mirror();
-        put(&mut props, AssetKind::Re05RedSlagCliff, rp.x, rp.z, yaw + PI, [sc, sc * 1.15, sc], 2.1 * sc);
+        put(&mut props, AssetKind::Re05RedSlagCliff, rp.x, rp.z, yaw + PI, [sc, sc * 1.18, sc], 2.1 * sc);
     }
 
-    // 8. Jungle Entrance Arches (Blue reused 01_dolmen_stone_arch vs Red RE06 iron pipe arch)
+    // 7. Jungle Entrance Arches (Blue reused 01_dolmen_stone_arch vs Red RE06 pipe arch)
     let blue_arches = [
-        (Vec2::new(-42.0, 4.0), FRAC_PI_2),
-        (Vec2::new(-4.0, 42.0), 0.0),
+        (Vec2::new(-60.0, 8.0), FRAC_PI_2),
+        (Vec2::new(-8.0, 60.0), 0.0),
     ];
     for (p, yaw) in blue_arches {
-        put(&mut props, AssetKind::Elem01DolmenArch, p.x, p.z, yaw, [1.45, 1.45, 1.35], 0.0);
+        put(&mut props, AssetKind::Elem01DolmenArch, p.x, p.z, yaw, [1.55, 1.55, 1.45], 0.0);
         let rp = p.mirror();
-        put(&mut props, AssetKind::Re06RedPipeArch, rp.x, rp.z, yaw + PI, [1.45, 1.45, 1.35], 0.0);
+        put(&mut props, AssetKind::Re06RedPipeArch, rp.x, rp.z, yaw + PI, [1.55, 1.55, 1.45], 0.0);
     }
 
-    // 9. Blue Ancient Forest Canopy Trees & Pines vs Red Charred Ironwood Trees & Chimneys
+    // 8. Blue Forest Canopy Trees & Pines vs Red Charred Ironwood Trees & Chimneys (framing jungle, well off-lane!)
     let blue_trees = [
-        (Vec2::new(-44.0, 16.0), AssetKind::Elem25CanopyTree, 1.25),
-        (Vec2::new(-32.0, 16.0), AssetKind::Elem25CanopyTree, 1.15),
-        (Vec2::new(-22.0, 38.0), AssetKind::Elem25CanopyTree, 1.30),
-        (Vec2::new(-12.0, 12.0), AssetKind::Elem06CliffTree, 1.10),
-        (Vec2::new(-44.0, -10.0), AssetKind::Elem25CanopyTree, 1.20),
-        (Vec2::new(-38.0, -28.0), AssetKind::Elem41AlpinePine, 1.15),
-        (Vec2::new(-28.0, -36.0), AssetKind::Elem41AlpinePine, 1.25),
-        (Vec2::new(-62.0, 38.0), AssetKind::Elem25CanopyTree, 1.45),
-        (Vec2::new(-38.0, 62.0), AssetKind::Elem25CanopyTree, 1.45),
-        (Vec2::new(-64.0, -4.0), AssetKind::Elem41AlpinePine, 1.40),
-        (Vec2::new(4.0, 64.0), AssetKind::Elem41AlpinePine, 1.40),
-        (Vec2::new(-46.0, 64.0), AssetKind::Elem06CliffTree, 1.35),
-        (Vec2::new(-64.0, 46.0), AssetKind::Elem06CliffTree, 1.35),
+        (Vec2::new(-62.0, 22.0), AssetKind::Elem25CanopyTree, 1.45),
+        (Vec2::new(-46.0, 24.0), AssetKind::Elem25CanopyTree, 1.35),
+        (Vec2::new(-32.0, 56.0), AssetKind::Elem25CanopyTree, 1.45),
+        (Vec2::new(-18.0, 12.0), AssetKind::Elem25CanopyTree, 1.20),
+        (Vec2::new(-60.0, -14.0), AssetKind::Elem25CanopyTree, 1.40),
+        (Vec2::new(-52.0, -44.0), AssetKind::Elem41AlpinePine, 1.35),
+        (Vec2::new(-40.0, -54.0), AssetKind::Elem41AlpinePine, 1.40),
+        (Vec2::new(-86.0, 52.0), AssetKind::Elem25CanopyTree, 1.55),
+        (Vec2::new(-52.0, 86.0), AssetKind::Elem25CanopyTree, 1.55),
+        (Vec2::new(-88.0, -6.0), AssetKind::Elem41AlpinePine, 1.50),
+        (Vec2::new(6.0, 88.0), AssetKind::Elem41AlpinePine, 1.50),
+        (Vec2::new(-66.0, 88.0), AssetKind::Elem06CliffTree, 1.45),
+        (Vec2::new(-88.0, 66.0), AssetKind::Elem06CliffTree, 1.45),
+        (Vec2::new(-20.0, 34.0), AssetKind::Elem25CanopyTree, 1.30),
+        (Vec2::new(-36.0, 34.0), AssetKind::Elem41AlpinePine, 1.30),
+        (Vec2::new(-28.0, -5.0), AssetKind::Elem25CanopyTree, 1.35),
+        (Vec2::new(-22.0, 8.0), AssetKind::Elem41AlpinePine, 1.25),
     ];
     for (idx, (p, kind, sc)) in blue_trees.into_iter().enumerate() {
         let yaw = idx as f32 * 1.37;
-        put(&mut props, kind, p.x, p.z, yaw, [sc, sc, sc], 1.2);
+        put(&mut props, kind, p.x, p.z, yaw, [sc, sc, sc], 1.3);
         let rp = p.mirror();
         let red_kind = if idx % 3 == 0 {
             AssetKind::Re04RedChimney
         } else {
             AssetKind::Re10RedCharredTree
         };
-        put(&mut props, red_kind, rp.x, rp.z, yaw + PI, [sc, sc, sc], 1.2);
+        put(&mut props, red_kind, rp.x, rp.z, yaw + PI, [sc, sc, sc], 1.3);
     }
 
-    // 10. All remaining direct-reuse element natural props on Blue half & Riverbanks
-    // Lanterns (02 cairn, 03 shrine) vs Red Furnace Lamps (RE09)
+    // 9. Base Entrance Lanterns (02 cairn, 03 shrine) vs Red Furnace Lamps (RE09) — strictly at high-ground gateposts!
     let lantern_pts = [
-        (Vec2::new(-22.0, 14.0), AssetKind::Elem02LanternCairn),
-        (Vec2::new(-14.0, 22.0), AssetKind::Elem03LanternShrine),
-        (Vec2::new(-46.0, 38.0), AssetKind::Elem02LanternCairn),
-        (Vec2::new(-38.0, 46.0), AssetKind::Elem03LanternShrine),
-        (Vec2::new(-47.0, -10.0), AssetKind::Elem02LanternCairn),
-        (Vec2::new(10.0, 47.0), AssetKind::Elem03LanternShrine),
+        (Vec2::new(-66.5, 56.5), AssetKind::Elem02LanternCairn),
+        (Vec2::new(-56.5, 66.5), AssetKind::Elem03LanternShrine),
+        (Vec2::new(-66.5, -12.0), AssetKind::Elem02LanternCairn),
+        (Vec2::new(12.0, 66.5), AssetKind::Elem03LanternShrine),
     ];
     for (idx, (p, kind)) in lantern_pts.into_iter().enumerate() {
-        put(&mut props, kind, p.x, p.z, idx as f32 * 0.9, [1.25, 1.25, 1.25], 0.45);
+        put(&mut props, kind, p.x, p.z, idx as f32 * 0.9, [1.2, 1.2, 1.2], 0.45);
         let rp = p.mirror();
-        put(&mut props, AssetKind::Re09RedLampPost, rp.x, rp.z, idx as f32 * 0.9 + PI, [1.25, 1.25, 1.25], 0.45);
+        put(&mut props, AssetKind::Re09RedLampPost, rp.x, rp.z, idx as f32 * 0.9 + PI, [1.2, 1.2, 1.2], 0.45);
     }
 
-    // Standing monoliths (09) around Blue Nexus & camp markers; Mossy boulders (07) vs Red slag boulders (RE07)
-    let monolith_pts = [
-        Vec2::new(-52.5, 42.5),
-        Vec2::new(-42.5, 52.5),
-        Vec2::new(-25.5, 8.5),
-        Vec2::new(-8.5, 25.5),
-    ];
-    for (i, p) in monolith_pts.into_iter().enumerate() {
-        put(&mut props, AssetKind::Elem09StandingMonolith, p.x, p.z, i as f32 * 0.8, [1.35, 1.55, 1.35], 0.7);
-    }
-
-    let boulder_pts = [
-        Vec2::new(-26.0, -4.0),
-        Vec2::new(-15.0, 26.0),
-        Vec2::new(-46.0, 10.0),
-        Vec2::new(-10.0, 46.0),
-        Vec2::new(-32.0, -18.0),
-        Vec2::new(-8.0, 14.0),
-    ];
-    for (i, p) in boulder_pts.into_iter().enumerate() {
-        let sc = 1.05 + (i % 3) as f32 * 0.22;
-        put(&mut props, AssetKind::Elem07MossyBoulder, p.x, p.z, i as f32 * 1.2, [sc, sc, sc], 0.9 * sc);
+    // 10. Deep-Jungle Mossy Boulders (07) vs Red Slag / Gear Scrap (RE07/RE08) — never near lane shoulders!
+    for (i, p) in [
+        Vec2::new(-38.0, -4.0),
+        Vec2::new(-22.0, 42.0),
+        Vec2::new(-64.0, 14.0),
+        Vec2::new(-14.0, 64.0),
+        Vec2::new(-44.0, -24.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let sc = 1.15 + (i % 3) as f32 * 0.22;
+        put(&mut props, AssetKind::Elem07MossyBoulder, p.x, p.z, i as f32 * 1.2, [sc, sc, sc], 0.95 * sc);
         let rp = p.mirror();
         let rkind = if i % 2 == 0 {
             AssetKind::Re07RedSlagBoulder
         } else {
             AssetKind::Re08RedGearScrap
         };
-        put(&mut props, rkind, rp.x, rp.z, i as f32 * 1.2 + PI, [sc, sc, sc], 0.9 * sc);
+        put(&mut props, rkind, rp.x, rp.z, i as f32 * 1.2 + PI, [sc, sc, sc], 0.95 * sc);
     }
 
-    // Blue Fountain cliff backdrop (24 wet fissure, 23 earth cliff, 21 moss vines)
-    put(&mut props, AssetKind::Elem24WetFissure, -61.5, 61.5, -FRAC_PI_4, [2.1, 2.2, 1.9], 0.0);
-    put(&mut props, AssetKind::Elem23EarthCliff, -65.0, 24.0, FRAC_PI_2, [2.2, 2.0, 1.8], 0.0);
-    put(&mut props, AssetKind::Elem23EarthCliff, -24.0, 65.0, 0.0, [2.2, 2.0, 1.8], 0.0);
-    put(&mut props, AssetKind::Elem21MossVines, -54.0, 54.0, -FRAC_PI_4, [1.5, 1.5, 1.5], 0.0);
-    put(&mut props, AssetKind::Elem21MossVines, -19.0, 19.0, 0.5, [1.3, 1.3, 1.3], 0.0);
+    // 11. Outer Perimeter Cliff Backdrops (24 wet fissure behind Blue Fountain, 23 earth cliffs at borders)
+    put(&mut props, AssetKind::Elem24WetFissure, -88.0, 88.0, -FRAC_PI_4, [2.4, 2.5, 2.2], 0.0);
+    put(&mut props, AssetKind::Elem23EarthCliff, -90.0, 34.0, FRAC_PI_2, [2.5, 2.2, 2.0], 0.0);
+    put(&mut props, AssetKind::Elem23EarthCliff, -34.0, 90.0, 0.0, [2.5, 2.2, 2.0], 0.0);
 
-    // Mid-lane ancient stone paving & cracked slabs (10, 13) + Red steam vent grates (RE12)
-    for step in [-22.0f32, -11.0, -4.0] {
-        put(&mut props, AssetKind::Elem10FlagstoneSlab, step, -step, -FRAC_PI_4, [1.6, 0.6, 1.6], 0.0);
-        put(&mut props, AssetKind::Elem13CrackedSlab, step - 3.5, -step + 3.5, 0.3, [1.4, 0.5, 1.4], 0.0);
-        put(&mut props, AssetKind::Re12RedSteamVent, -step, step, -FRAC_PI_4, [1.2, 1.0, 1.2], 0.0);
-    }
-
-    // Blue forest accents: mossy log (43), trail stump (63), dense hedge borders (55), wildflowers (17), grass tufts (16)
-    put(&mut props, AssetKind::Elem43MossyLog, -41.0, 20.0, 0.6, [0.55, 0.65, 0.55], 0.8);
-    put(&mut props, AssetKind::Elem63TrailStump, -24.0, 14.0, 0.4, [1.0, 1.0, 1.0], 0.5);
-    put(&mut props, AssetKind::Elem63TrailStump, -14.0, 42.0, 1.7, [1.0, 1.0, 1.0], 0.5);
-    for (p, yaw) in [
-        (Vec2::new(-45.5, 2.0), FRAC_PI_2),
-        (Vec2::new(-2.0, 45.5), 0.0),
-        (Vec2::new(-32.0, 24.0), -FRAC_PI_4),
-    ] {
-        put(&mut props, AssetKind::Elem55HedgeShrub, p.x, p.z, yaw, [1.1, 1.05, 1.1], 0.0);
-    }
-    for (i, p) in [
-        Vec2::new(-18.0, 23.0),
-        Vec2::new(-23.0, 18.0),
-        Vec2::new(-36.0, 12.0),
-        Vec2::new(-12.0, 36.0),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        put(&mut props, AssetKind::Elem17Wildflower, p.x, p.z, i as f32, [1.5, 1.5, 1.5], 0.0);
-        put(&mut props, AssetKind::Elem16GrassTuft, p.x + 1.4, p.z - 1.2, i as f32 + 0.5, [1.5, 1.5, 1.5], 0.0);
-    }
-
-    // Riverbank pebbles (11) & floating lily pads (19) along the diagonal jade river
-    for k in -4..=4 {
-        let t = k as f32 * 11.5;
-        let rx = t;
-        let rz = t;
-        if t.abs() > 4.0 {
+    // 12. Riverbank Pebbles (11), Floating Lily Pads (19), and Shoreline Cattail Reeds (50) along the Jade River
+    for k in -5..=5 {
+        let t = k as f32 * 13.5;
+        if t.abs() > 7.5 {
             props.push(PropPlacement {
                 kind: AssetKind::Elem19LilyPad,
-                x: rx + 2.2,
+                x: t + 2.6,
                 y: WATER_SURFACE_Y + 0.02,
-                z: rz - 2.0,
+                z: t - 2.4,
                 yaw: k as f32 * 1.1,
-                scale: [1.5, 1.0, 1.5],
+                scale: [1.55, 1.0, 1.55],
                 tint: [1.0, 1.0, 1.0],
                 floating: true,
                 solid_radius: 0.0,
                 spin_speed: 0.0,
             });
-            put(&mut props, AssetKind::Elem11RiverPebbles, rx - 5.2, rz + 4.8, k as f32, [1.6, 1.4, 1.6], 0.0);
+            put(&mut props, AssetKind::Elem11RiverPebbles, t - 6.2, t + 5.8, k as f32, [1.65, 1.35, 1.65], 0.0);
+            if k % 2 == 0 {
+                let rx = t - 5.4;
+                let rz = t + 5.2;
+                let rk = if t < 0.0 {
+                    AssetKind::Elem50CattailReeds
+                } else {
+                    AssetKind::Re11RedDryReeds
+                };
+                put(&mut props, rk, rx, rz, k as f32 * 0.7, [0.95, 0.90, 0.95], 0.0);
+            }
         }
     }
 
-    // 11. Anchor all 22 MOBA Tall-Grass Stealth Bushes with lush reused reeds/silvergrass/ferns (Blue/River)
-    //     or dry scorched reeds (Red half) — SoftFoliage zero collision!
-    for b in bush_zones() {
-        let (primary, secondary) = match b.biome {
-            BushBiome::RiverReed => (AssetKind::Elem50CattailReeds, AssetKind::Elem53Silvergrass),
-            BushBiome::BlueForest => (AssetKind::Elem53Silvergrass, AssetKind::Elem18FernBush),
-            BushBiome::RedDryReed => (AssetKind::Re11RedDryReeds, AssetKind::Elem53Silvergrass),
-        };
-        let (s, c) = b.yaw.sin_cos();
-        let spread = (b.half_w.max(b.half_d) * 0.52).min(2.2);
-        for offset in [-spread, 0.0, spread] {
-            let (ox, oz) = if b.half_w >= b.half_d {
-                (offset * c, offset * s)
-            } else {
-                (-offset * s, offset * c)
-            };
-            let px = b.center.x + ox;
-            let pz = b.center.z + oz;
-            let k = if offset == 0.0 { primary } else { secondary };
-            let sc = if k == AssetKind::Elem18FernBush { 1.45 } else { 0.82 };
-            let mut pl = PropPlacement {
-                kind: k,
-                x: px,
-                y: terrain_y(px, pz),
-                z: pz,
-                yaw: b.yaw + offset * 0.6,
-                scale: [sc, sc * 0.82, sc],
-                tint: if b.biome == BushBiome::RedDryReed && k == AssetKind::Elem53Silvergrass {
-                    [0.92, 0.72, 0.52]
-                } else if b.biome == BushBiome::BlueForest && k == AssetKind::Elem53Silvergrass {
-                    [0.62, 0.92, 0.56]
-                } else {
-                    [1.0, 1.0, 1.0]
-                },
-                floating: false,
-                solid_radius: 0.0,
-                spin_speed: 0.0,
-            };
-            if river_depth(px, pz) > 0.05 {
-                pl.y = WATER_SURFACE_Y - 0.15;
-                pl.floating = true;
-            }
-            props.push(pl);
-        }
-    }
+    // 22 MOBA Tall-Grass Stealth Bushes are grown organically by the 330 blades/m² instanced meadow
+    // (`render/meadow.rs`) so every single stalk bends and parts smoothly around heroes with zero stiff clutter!
 
     props
 }
 
-/// Extract solid cylindrical colliders for movement resolution (zero colliders on `SoftFoliage`!).
 pub fn solid_colliders(props: &[PropPlacement]) -> Vec<SolidCollider> {
     props
         .iter()

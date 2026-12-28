@@ -1,11 +1,11 @@
 //! Pure-Matte Storybook Gouache GLSL shaders (Desktop GL 3.3 + GLES 3.0 / WebGL 2).
 //!
-//! Directly follows `Sid9017/element`'s `style_bible.json` & `gouache.rs` lighting discipline:
-//! - ZERO specular reflection on matte earth, grass, stone, wood, brick, and oxidized cast-iron
-//! - Warm sunlit key (`SUN_DIR = normalize(-0.56, 0.74, -0.37)`) + cool cerulean shadow tint
-//! - Cycles baked AO read from `<prop>_rgba.png` alpha channel
-//! - Zelda BotW normal-transfer on foliage/reeds (`mix(N, up, 0.58)`)
-//! - Wind-swaying grass + real-time hero-foot radial grass parting inside 22 stealth bushes
+//! Directly follows `Sid9017/element`'s `style_bible.json`, `gouache.rs`, `grove.frag`, and `meadow.glsl`:
+//! - Real `2048x2048` texel-snapped directional 9-tap PCF soft shadow map (`uShadow`)
+//! - Shared painted `uCarpet` + `uPlots` grass-blade brushstrokes under the 3D instanced velvet lawn
+//! - Ragged organic earth/stone lane borders (zero flat blurry green or hard seams!)
+//! - ZERO specular reflection on matte terrain, stone, wood, brick, and oxidized cast-iron
+//! - Subtle optional wide-angle optical barrel curvature + `element` `vivid()` gouache color pass
 
 use raylib_sys as r;
 use std::ffi::CString;
@@ -30,27 +30,93 @@ pub fn compile_shader(vs_body: &str, fs_body: &str) -> r::Shader {
 }
 
 // ============================================================================
-// 1. TERRAIN SHADER (SW Primal Nature Meadow vs NE Steam-Forge Scorched Earth)
+// 0. SHARED MEADOW CONSTANTS & COLOR HARMONY (Terrain + Carpet + 3D Blades)
+// ============================================================================
+
+pub const MEADOW_SHARED_GLSL: &str = r#"
+const vec2 CAMERA_SIDE = vec2(0.0, 1.0); // level direction from Hero toward MOBA camera (+Z)
+const float CARPET = 8.0;                // metres one repeat of the painted blade carpet covers
+const float CARPET_HEIGHT = 0.60;        // metres its brightest height stands for
+const float CARPET_HIDES = 0.78;         // cot(52 deg) ground occlusion per metre of blade height
+const float PLOTS = 48.0;                // metres one repeat of the organic patch map covers
+
+// Base velvet grass tone before clump/light patches:
+// Blue SW = lush `element` emerald meadow; Red NE = warm alpine-forge autumn olive;
+// Stealth bushes = richer deeper shade so all 22 tactical zones read cleanly without looking plastic.
+vec3 meadowTone(float industry, float isBush) {
+    vec3 blueGrass = mix(vec3(0.295, 0.495, 0.190), vec3(0.195, 0.440, 0.210), isBush);
+    vec3 redGrass  = mix(vec3(0.515, 0.435, 0.215), vec3(0.455, 0.315, 0.155), isBush);
+    return mix(blueGrass, redGrass, industry);
+}
+
+// Exact `element` patch shift: deep cool blue-green clumps (0) -> warm sunlit chartreuse patches (1)
+vec3 meadowPatch(vec3 grass, float tone) {
+    return grass * mix(vec3(0.70, 0.84, 0.98), vec3(1.42, 1.26, 1.08), tone);
+}
+
+vec3 meadowBlade(float along, float size, vec2 bend, vec2 across) {
+    vec2 lean = bend * (0.30 + 0.70 * along);
+    vec3 at = vec3(lean.x, 1.0, lean.y) * (along * size * inversesqrt(1.0 + dot(lean, lean)));
+    return at + vec3(across.x, 0.0, across.y);
+}
+"#;
+
+// ============================================================================
+// 1. 2048x2048 DIRECTIONAL DEPTH SHADOW PASS (`rt_shadow`)
+// ============================================================================
+
+pub const SHADOW_VS: &str = r#"
+in vec3 vertexPosition;
+uniform mat4 matModel;
+uniform mat4 lightVP;
+out float vDepth;
+void main() {
+    vec4 wp = matModel * vec4(vertexPosition, 1.0);
+    vec4 lp = lightVP * wp;
+    vDepth = lp.z * 0.5 + 0.5;
+    gl_Position = lp;
+}
+"#;
+
+pub const SHADOW_FS: &str = r#"
+in float vDepth;
+out vec4 finalColor;
+vec4 packDepth24(float d) {
+    float v = clamp(d, 0.0, 0.999999);
+    vec3 enc = fract(v * vec3(1.0, 255.0, 65025.0));
+    enc.xy -= enc.yz * (1.0 / 255.0);
+    return vec4(enc, 1.0);
+}
+void main() {
+    finalColor = packDepth24(vDepth);
+}
+"#;
+
+// ============================================================================
+// 2. TERRAIN SHADER (Painted `uCarpet` + `uPlots` + Ragged Lanes + PCF Shadows)
 // ============================================================================
 
 pub const TERRAIN_VS: &str = r#"
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
 in vec3 vertexNormal;
-in vec4 vertexColor; // r=biome_industry, g=lane_road, b=bush_footprint, a=ao
+in vec4 vertexColor; // r=biome_industry, g=road_wear, b=bush_footprint, a=ao
 
 uniform mat4 mvp;
 uniform mat4 matModel;
+uniform mat4 lightVP;
 
 out vec3 vWorldPos;
 out vec3 vWorldNorm;
 out vec4 vMask;
+out vec4 vLightSpace;
 
 void main() {
     vec4 wp = matModel * vec4(vertexPosition, 1.0);
     vWorldPos = wp.xyz;
     vWorldNorm = normalize(mat3(matModel) * vertexNormal);
     vMask = vertexColor;
+    vLightSpace = lightVP * wp;
     gl_Position = mvp * vec4(vertexPosition, 1.0);
 }
 "#;
@@ -58,12 +124,16 @@ void main() {
 pub const TERRAIN_FS: &str = r#"
 in vec3 vWorldPos;
 in vec3 vWorldNorm;
-in vec4 vMask; // r=industry, g=road, b=bush_soil, a=ao
+in vec4 vMask; // r=industry, g=road_wear, b=bush_footprint, a=ao
+in vec4 vLightSpace;
 
 uniform sampler2D texture0;  // tex_meadow_gouache.png
 uniform sampler2D uTexStone; // tex_stone_moss_gouache.png
 uniform sampler2D uTexCliff; // tex_cliff_strata_gouache.png
 uniform sampler2D uTexGold;  // tex_alpine_gold_gouache.png
+uniform sampler2D uCarpet;   // painted 3D-blade grass carpet (8m repeat)
+uniform sampler2D uPlots;    // organic clump/ragged patch map (48m repeat)
+uniform sampler2D uShadow;   // 2048x2048 directional PCF shadow map
 uniform vec4 uCamPos;        // xyz=camera, w=time
 uniform vec4 uFocus;         // xz=focus target
 
@@ -98,63 +168,99 @@ float vnoise(vec2 p) {
                mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+float unpackDepth(vec4 c) {
+    return dot(c.rgb, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0));
+}
+
+float sampleShadow(vec3 N) {
+    vec3 proj = vLightSpace.xyz / vLightSpace.w;
+    proj = proj * 0.5 + 0.5;
+    if (proj.x < 0.004 || proj.x > 0.996 || proj.y < 0.004 || proj.y > 0.996 || proj.z > 0.999) {
+        return 1.0;
+    }
+    float ndl = max(dot(N, SUN_DIR), 0.0);
+    float bias = max(0.0026 * (1.0 - ndl), 0.00095);
+    vec2 texel = vec2(1.55 / 2048.0);
+    const vec2 offs[9] = vec2[9](
+        vec2( 0.00,  0.00),
+        vec2(-0.85, -0.45), vec2( 0.85, -0.45),
+        vec2(-0.45,  0.85), vec2( 0.45,  0.85),
+        vec2(-1.45,  0.25), vec2( 1.45, -0.25),
+        vec2( 0.25, -1.45), vec2(-0.25,  1.45)
+    );
+    float lit = 0.0;
+    for (int i = 0; i < 9; i++) {
+        float d = unpackDepth(texture(uShadow, proj.xy + offs[i] * texel));
+        lit += (proj.z - bias <= d) ? 1.0 : 0.0;
+    }
+    return lit / 9.0;
+}
+
 void main() {
     vec3 N = normalize(vWorldNorm);
+    vec2 p = vWorldPos.xz;
     float industry = vMask.r;
-    float road = vMask.g;
+    float roadRaw = vMask.g;
     float bushSoil = vMask.b;
-    float bakedAo = mix(0.62, 1.0, vMask.a);
+    float bakedAo = mix(0.68, 1.0, vMask.a);
 
-    vec3 tMeadow = sampleDual(texture0, vWorldPos.xz * 0.085);
-    vec3 tStone  = sampleDual(uTexStone, vWorldPos.xz * 0.11);
-    vec3 tGold   = sampleDual(uTexGold, vWorldPos.xz * 0.085);
-    vec3 tCliff  = sampleTriplanar(uTexCliff, vWorldPos, N, 0.095);
+    // 1. Painted grass-blade carpet matching our exact 3D instanced blades (`element/grove.frag`!)
+    vec2 blade = texture(uCarpet, p / CARPET).rg;
+    vec4 plot = texture(uPlots, (p + CAMERA_SIDE * (blade.x * CARPET_HEIGHT * CARPET_HIDES)) / PLOTS);
+    vec3 grassPig = meadowPatch(meadowTone(industry, bushSoil), plot.r)
+                  * mix(0.86, 1.06, blade.x) * (0.95 + 0.09 * blade.y);
 
-    float patchN = vnoise(vWorldPos.xz * 0.075 + vec2(2.3, -4.1));
-    float detailN = vnoise(vWorldPos.xz * 0.38);
+    // Subtle humus shadowing inside all 22 MOBA stealth bush footprints so they stay crisp from Overview too
+    grassPig *= mix(1.0, 0.80, bushSoil * 0.65);
 
-    // Blue SW Primal Nature ground: lush emerald gouache meadow + weathered mossy flagstone lanes
-    vec3 blueGrass = mix(vec3(0.32, 0.56, 0.21), vec3(0.49, 0.72, 0.28), patchN) * (0.68 + 0.55 * tMeadow);
-    vec3 blueRoad  = mix(vec3(0.66, 0.62, 0.50), vec3(0.56, 0.59, 0.53), detailN) * (0.72 + 0.52 * tStone);
-    vec3 blueBase  = mix(blueGrass, blueRoad, road);
+    // 2. Ragged organic MOBA lanes (`element/grove.frag` worn earth + weathered flagstone/terracotta!)
+    float worn = roadRaw + (texture(uPlots, p / PLOTS).b - 0.5) * 0.46 + (vnoise(p * 4.8 + 7.1) - 0.5) * 0.18;
+    float roadMask = smoothstep(0.38, 0.52, worn) * step(0.01, roadRaw) * smoothstep(0.55, 0.76, N.y);
 
-    // Red NE Steam-Forge ground: warm forged ochre / slag earth + terracotta brick-iron lanes
-    vec3 redEarth  = mix(vec3(0.58, 0.41, 0.25), vec3(0.71, 0.52, 0.30), patchN) * (0.68 + 0.54 * tGold);
-    vec3 redRoad   = mix(vec3(0.60, 0.30, 0.23), vec3(0.46, 0.36, 0.32), detailN) * (0.72 + 0.52 * tStone);
-    vec3 redBase   = mix(redEarth, redRoad, road);
+    float grain = vnoise(p * 2.1) * 0.5 + vnoise(p * 5.8) * 0.3 + vnoise(p * 15.0) * 0.2;
+    float brush = dot(sampleDual(texture0, p * 0.13), vec3(0.333));
+    vec3 tStone = sampleDual(uTexStone, p * 0.11);
+    vec3 tGold  = sampleDual(uTexGold, p * 0.09);
 
-    vec3 albedo = mix(blueBase, redBase, industry);
+    // Blue lanes: warm packed storybook earth with subtle weathered stone brushwork (matching `element`!)
+    vec3 blueEarth = mix(vec3(0.65, 0.52, 0.36), vec3(0.81, 0.68, 0.49), smoothstep(0.22, 0.76, grain)) * (0.80 + 0.42 * brush);
+    vec3 blueRoad  = mix(blueEarth, tStone * vec3(0.86, 0.80, 0.68), 0.16);
+    // Darker damp rim right where ragged grass meets earth (signature `element` depth!)
+    blueRoad *= mix(vec3(0.64, 0.58, 0.50), vec3(1.0), smoothstep(0.44, 0.82, worn));
 
-    // Darken mossy/humus soil cleanly under all 22 MOBA stealth tall-grass bushes so silhouettes read crisply
-    vec3 bushBedCol = mix(vec3(0.16, 0.34, 0.18), vec3(0.36, 0.25, 0.16), industry);
-    albedo = mix(albedo, bushBedCol, bushSoil * 0.62);
+    // Red lanes: warm scorched clay-terracotta + subtle iron-cobble brushwork
+    vec3 redEarth = mix(vec3(0.55, 0.34, 0.24), vec3(0.71, 0.45, 0.30), smoothstep(0.22, 0.76, grain)) * (0.78 + 0.44 * dot(tGold, vec3(0.333)));
+    vec3 redRoad  = mix(redEarth, tStone * vec3(0.74, 0.46, 0.36), 0.16);
+    redRoad *= mix(vec3(0.56, 0.46, 0.42), vec3(1.0), smoothstep(0.44, 0.82, worn));
 
-    // Steep cliff faces & outer canyon walls: triplanar gouache strata (moss-grey SW vs slag-basalt NE)
-    float slope = 1.0 - smoothstep(0.64, 0.88, N.y);
-    vec3 cliffTint = mix(vec3(0.60, 0.66, 0.62), vec3(0.52, 0.36, 0.31), industry);
-    albedo = mix(albedo, tCliff * cliffTint * 1.25, slope);
+    vec3 roadCol = mix(blueRoad, redRoad, industry);
+    vec3 albedo = mix(grassPig, roadCol, roadMask * 0.96);
 
-    // Wet shoreline darkening near central jade river (WATER_SURFACE_Y = -0.18)
-    float wet = 1.0 - smoothstep(-0.35, 0.28, vWorldPos.y);
-    vec3 wetSand = mix(vec3(0.24, 0.42, 0.40), vec3(0.32, 0.34, 0.32), industry);
-    albedo = mix(albedo, wetSand, wet * 0.72);
+    // 3. Crisp triplanar cliff strata on steep slopes & outer canyon rims
+    vec3 tCliff = sampleTriplanar(uTexCliff, vWorldPos, N, 0.11);
+    float strataN = vnoise(p * 0.35 + vec2(vWorldPos.y * 0.25, -vWorldPos.y * 0.18));
+    float cliffMask = smoothstep(0.84, 0.66, N.y + (strataN - 0.5) * 0.08) * (1.0 - roadMask * 0.65);
+    vec3 cliffTint = mix(vec3(0.72, 0.76, 0.72), vec3(0.64, 0.45, 0.38), industry);
+    albedo = mix(albedo, tCliff * cliffTint * 1.12, cliffMask);
 
-    // Pure-Matte Storybook Gouache directional lighting (ZERO specular!)
+    // 4. Wet shoreline darkening near central jade river (WATER_SURFACE_Y = -0.18)
+    float wet = 1.0 - smoothstep(-0.32, 0.26, vWorldPos.y);
+    vec3 wetSand = mix(vec3(0.28, 0.46, 0.44), vec3(0.36, 0.34, 0.31), industry);
+    albedo = mix(albedo, wetSand, wet * 0.68);
+
+    // 5. Real 2048x2048 directional PCF soft shadow + pure-matte storybook gouache lighting (ZERO specular!)
+    float sunVis = sampleShadow(N);
     float ndl = dot(N, SUN_DIR);
-    float lit = smoothstep(-0.18, 0.42, ndl);
-    float topSun = smoothstep(0.55, 0.90, ndl);
-    vec3 light = mix(vec3(0.45, 0.59, 0.72), vec3(1.03, 0.99, 0.90), lit);
-    light = mix(light, vec3(1.11, 1.07, 0.94), topSun * 0.22);
-
-    // Soft painterly cloud-canopy dapple across valley
-    float cloud = vnoise(vWorldPos.xz * 0.032 + vec2(uCamPos.w * 0.015, -uCamPos.w * 0.010));
-    light *= mix(0.91, 1.04, smoothstep(0.30, 0.75, cloud));
+    float lit = smoothstep(-0.14, 0.30, ndl) * sunVis;
+    float topSun = smoothstep(0.48, 0.84, ndl) * sunVis;
+    vec3 light = mix(vec3(0.50, 0.63, 0.71), vec3(1.02, 0.99, 0.91), lit);
+    light = mix(light, vec3(1.08, 1.06, 0.98), topSun * 0.18);
 
     vec3 color = albedo * light * bakedAo;
 
-    // Gentle storybook horizon mist beyond playable 64m rim
-    float dist = length(vWorldPos.xz - uFocus.xz);
-    float haze = smoothstep(66.0, 148.0, dist) * 0.42;
+    // Wide horizon mist
+    float dist = length(p - uFocus.xz);
+    float haze = smoothstep(74.0, 185.0, dist) * 0.38;
     vec3 mistCol = mix(vec3(0.69, 0.85, 0.84), vec3(0.84, 0.76, 0.70), industry * 0.55);
     color = mix(color, mistCol, haze);
 
@@ -163,7 +269,7 @@ void main() {
 "#;
 
 // ============================================================================
-// 2. PURE-MATTE PROP & ARCHITECTURAL SHADER (Cycles AO in texture0.a)
+// 3. PURE-MATTE PROP & ARCHITECTURAL SHADER (Cycles AO + 9-Tap PCF Shadow)
 // ============================================================================
 
 pub const PROP_VS: &str = r#"
@@ -174,12 +280,14 @@ in vec4 vertexColor;
 
 uniform mat4 mvp;
 uniform mat4 matModel;
+uniform mat4 lightVP;
 
 out vec3 vWorldPos;
 out vec3 vWorldNorm;
 out vec3 vLocalPos;
 out vec2 vUv;
 out vec4 vVertCol;
+out vec4 vLightSpace;
 
 void main() {
     vec4 wp = matModel * vec4(vertexPosition, 1.0);
@@ -188,6 +296,7 @@ void main() {
     vLocalPos = vertexPosition;
     vUv = vertexTexCoord;
     vVertCol = vertexColor;
+    vLightSpace = lightVP * wp;
     gl_Position = mvp * vec4(vertexPosition, 1.0);
 }
 "#;
@@ -198,8 +307,10 @@ in vec3 vWorldNorm;
 in vec3 vLocalPos;
 in vec2 vUv;
 in vec4 vVertCol;
+in vec4 vLightSpace;
 
 uniform sampler2D texture0; // Per-prop Cycles Gouache Bake (RGB=albedo, A=AO)
+uniform sampler2D uShadow;  // 2048x2048 directional PCF shadow map
 uniform vec4 uTint;         // rgb=tint, a=alpha
 uniform vec4 uParams;       // x=matClass (0=stone/brick, 1=wood, 2=foliage, 3=emissive), y=hasTex, z=focusX, w=focusZ
 
@@ -217,6 +328,32 @@ float vnoise(vec2 p) {
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
                mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float unpackDepth(vec4 c) {
+    return dot(c.rgb, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0));
+}
+float sampleShadow(vec3 N) {
+    vec3 proj = vLightSpace.xyz / vLightSpace.w;
+    proj = proj * 0.5 + 0.5;
+    if (proj.x < 0.004 || proj.x > 0.996 || proj.y < 0.004 || proj.y > 0.996 || proj.z > 0.999) {
+        return 1.0;
+    }
+    float ndl = max(dot(N, SUN_DIR), 0.0);
+    float bias = max(0.0028 * (1.0 - ndl), 0.00105);
+    vec2 texel = vec2(1.55 / 2048.0);
+    const vec2 offs[9] = vec2[9](
+        vec2( 0.00,  0.00),
+        vec2(-0.85, -0.45), vec2( 0.85, -0.45),
+        vec2(-0.45,  0.85), vec2( 0.45,  0.85),
+        vec2(-1.45,  0.25), vec2( 1.45, -0.25),
+        vec2( 0.25, -1.45), vec2(-0.25,  1.45)
+    );
+    float lit = 0.0;
+    for (int i = 0; i < 9; i++) {
+        float d = unpackDepth(texture(uShadow, proj.xy + offs[i] * texel));
+        lit += (proj.z - bias <= d) ? 1.0 : 0.0;
+    }
+    return lit / 9.0;
 }
 
 void main() {
@@ -237,7 +374,6 @@ void main() {
         } else if (matClass == 1) {
             ao = mix(0.64, 1.0, gTex.a);
         } else if (matClass == 2) {
-            // Zelda BotW Normal Transfer for soft sunlit storybook trees & tall reeds
             N = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.58));
             ao = mix(0.84, 1.04, gTex.a);
         }
@@ -252,20 +388,22 @@ void main() {
 
     vec3 color;
     if (matClass == 3) {
-        // Emissive storybook crystal / furnace core
         float fres = pow(1.0 - max(dot(N, vec3(0.0, 0.7, 0.7)), 0.0), 2.0);
         color = albedo * (1.22 + 0.35 * fres);
     } else {
+        float shadow = sampleShadow(N);
         float ndl = dot(N, SUN_DIR);
-        float lit = (matClass == 2) ? smoothstep(-0.28, 0.38, ndl) : smoothstep(-0.14, 0.34, ndl);
-        float topSun = smoothstep(0.48, 0.85, ndl);
-        vec3 light = mix(vec3(0.44, 0.58, 0.72), vec3(1.03, 0.99, 0.91), lit);
-        light = mix(light, vec3(1.12, 1.08, 0.95), topSun * 0.25);
+        float lit = (matClass == 2)
+            ? smoothstep(-0.26, 0.36, ndl) * mix(0.55, 1.0, shadow)
+            : smoothstep(-0.14, 0.30, ndl) * shadow;
+        float topSun = smoothstep(0.48, 0.84, ndl) * shadow;
+        vec3 light = mix(vec3(0.44, 0.58, 0.72), vec3(1.02, 0.99, 0.91), lit);
+        light = mix(light, vec3(1.12, 1.08, 0.95), topSun * 0.26);
         color = albedo * light * ao;
     }
 
     float dist = length(vWorldPos.xz - uParams.zw);
-    float haze = smoothstep(68.0, 155.0, dist) * 0.38;
+    float haze = smoothstep(74.0, 185.0, dist) * 0.36;
     color = mix(color, vec3(0.72, 0.85, 0.85), haze);
 
     finalColor = vec4(color, uTint.a * vVertCol.a);
@@ -273,7 +411,7 @@ void main() {
 "#;
 
 // ============================================================================
-// 3. CENTRAL JADE RIVER & WATERFALL SHADER (Caustics + Hand-Drawn Foam)
+// 4. CENTRAL JADE RIVER & WATERFALL SHADER (Caustics + Foam + Swaying Shadows)
 // ============================================================================
 
 pub const WATER_VS: &str = r#"
@@ -283,11 +421,13 @@ in vec4 vertexColor; // r=depth (0..1), g=is_waterfall
 
 uniform mat4 mvp;
 uniform mat4 matModel;
+uniform mat4 lightVP;
 uniform float uTime;
 
 out vec3 vWorldPos;
 out vec2 vUv;
 out vec4 vInfo;
+out vec4 vLightSpace;
 
 void main() {
     vec3 p = vertexPosition;
@@ -298,6 +438,7 @@ void main() {
     vWorldPos = wp.xyz;
     vUv = vertexTexCoord;
     vInfo = vertexColor;
+    vLightSpace = lightVP * wp;
     gl_Position = mvp * vec4(p, 1.0);
 }
 "#;
@@ -306,7 +447,9 @@ pub const WATER_FS: &str = r#"
 in vec3 vWorldPos;
 in vec2 vUv;
 in vec4 vInfo; // r=depth, g=is_waterfall
+in vec4 vLightSpace;
 
+uniform sampler2D uShadow;
 uniform float uTime;
 uniform vec4 uFocus;
 out vec4 finalColor;
@@ -321,6 +464,15 @@ float vnoise(vec2 p) {
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
                mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float waterShadow(vec2 sway) {
+    vec3 proj = vLightSpace.xyz / vLightSpace.w;
+    proj = proj * 0.5 + 0.5;
+    if (proj.x < 0.004 || proj.x > 0.996 || proj.y < 0.004 || proj.y > 0.996 || proj.z > 0.999) {
+        return 1.0;
+    }
+    float d = dot(texture(uShadow, proj.xy + sway).rgb, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0));
+    return (proj.z - 0.0022 <= d) ? 1.0 : 0.0;
 }
 
 void main() {
@@ -337,106 +489,74 @@ void main() {
         return;
     }
 
-    vec2 flowUv = vWorldPos.xz * 0.32 + vec2(-uTime * 0.14, -uTime * 0.14);
+    vec2 flowUv = vWorldPos.xz * 0.30 + vec2(-uTime * 0.14, -uTime * 0.14);
     float n1 = vnoise(flowUv * 1.8);
     float n2 = vnoise(flowUv * 3.3 + vec2(uTime * 0.18, -uTime * 0.12));
+    float sunVis = waterShadow(vec2(n1 - 0.5, n2 - 0.5) * 0.0024);
 
-    vec3 shallowCol = vec3(0.32, 0.84, 0.85);
-    vec3 deepCol    = vec3(0.09, 0.52, 0.72);
+    vec3 shallowCol = vec3(0.32, 0.85, 0.88);
+    vec3 deepCol    = vec3(0.08, 0.52, 0.74);
     vec3 col = mix(shallowCol, deepCol, smoothstep(0.08, 0.85, depth));
 
-    // Silky storybook curved light-pool caustics
-    float caustic = smoothstep(0.62, 0.84, n1 * 0.55 + n2 * 0.45);
-    col += vec3(0.20, 0.34, 0.32) * caustic * mix(0.75, 0.25, depth);
+    float caustic = smoothstep(0.60, 0.84, n1 * 0.55 + n2 * 0.45);
+    col += vec3(0.20, 0.38, 0.38) * caustic * mix(0.30, 0.95, sunVis) * mix(0.75, 0.25, depth);
+    col *= mix(0.76, 1.0, sunVis);
 
-    // Crisp hand-drawn white shoreline foam along both banks
     float edge = depth + (n1 - 0.5) * 0.09;
     float shoreFoam = 1.0 - smoothstep(0.02, 0.13, edge);
     float innerRipple = (1.0 - smoothstep(0.015, 0.055, abs(edge - 0.22))) * 0.45 * smoothstep(0.45, 0.75, n2);
     float foam = clamp(shoreFoam * 0.92 + innerRipple, 0.0, 1.0);
-    col = mix(col, vec3(0.95, 0.99, 1.00), foam);
+    col = mix(col, vec3(0.96, 0.99, 1.00), foam);
 
     float dist = length(vWorldPos.xz - uFocus.xz);
-    float haze = smoothstep(72.0, 150.0, dist) * 0.34;
+    float haze = smoothstep(76.0, 185.0, dist) * 0.34;
     col = mix(col, vec3(0.70, 0.86, 0.86), haze);
 
-    finalColor = vec4(col, mix(0.76, 0.94, smoothstep(0.0, 0.45, depth)));
+    finalColor = vec4(col, mix(0.78, 0.94, smoothstep(0.0, 0.45, depth)));
 }
 "#;
 
 // ============================================================================
-// 4. WIND-SWAYING MEADOW & 22 TALL-GRASS STEALTH BUSH BLADE SHADER
+// 5. FULLSCREEN GOUACHE `vivid()` + OPTIONAL SUBTLE WIDE-ANGLE BARREL LENS PASS
 // ============================================================================
 
-pub const GRASS_VS: &str = r#"
-in vec3 vertexPosition; // world position in still air
-in vec2 vertexTexCoord; // x = along (0 at root, 1 at tip), y = blade_height_m
-in vec3 vertexNormal;   // root.x, phase_seed, root.z
-in vec4 vertexColor;    // base blade gouache rgb, a = is_stealth_bush (0 or 1)
-
-uniform mat4 mvp;
-uniform float uTime;
-uniform vec4 uHeroPos;  // xyz = hero pos, w = hero parting radius (1.45m; 0 if hidden from enemy)
-
-out vec3 vColor;
-out float vAlong;
-out float vStealth;
-
+pub const POST_VS: &str = r#"
+out vec2 vUv;
 void main() {
-    float along = vertexTexCoord.x;
-    float h = vertexTexCoord.y;
-    vec2 root = vec2(vertexNormal.x, vertexNormal.z);
-    float seed = vertexNormal.y;
-
-    // Broad slow storybook wind waves matching `element/src/bin/hero3d/meadow.vert`
-    const vec2 WIND = vec2(-0.80, -0.60);
-    const vec2 CROSS = vec2(0.60, -0.80);
-    float swell = sin(dot(root, WIND) * 0.42 - uTime * 1.15 + 1.3 * sin(dot(root, CROSS) * 0.19 + uTime * 0.25));
-    float ripple = sin(dot(root, WIND) * 1.45 + seed * 6.28 - uTime * 2.1);
-    vec2 sway = WIND * (0.10 + 0.12 * swell) + CROSS * (0.045 * ripple);
-
-    // Real-time hero-foot grass parting (tall stealth blades bend aside smoothly as hero enters!)
-    vec2 away = root - uHeroPos.xz;
-    float dist = length(away);
-    float pushR = uHeroPos.w;
-    vec2 part = vec2(0.0);
-    float squash = 0.0;
-    if (pushR > 0.05 && dist < pushR) {
-        float k = 1.0 - smoothstep(0.15, pushR, dist);
-        vec2 dir = dist > 0.02 ? (away / dist) : vec2(1.0, 0.0);
-        part = dir * (k * 0.85);
-        squash = k * 0.34;
-    }
-
-    vec3 p = vertexPosition;
-    float bend = along * along;
-    p.xz += (sway * h * 0.55 + part * h * 0.65) * bend;
-    p.y -= squash * h * 0.42 * along;
-
-    // Painterly root-to-tip lighting & subtle darkening where parted
-    vec3 col = vertexColor.rgb * mix(vec3(0.76, 0.82, 0.84), vec3(1.14, 1.10, 0.96), along);
-    col *= 1.0 - 0.32 * squash * (1.0 - along);
-
-    vColor = col;
-    vAlong = along;
-    vStealth = vertexColor.a;
-    gl_Position = mvp * vec4(p, 1.0);
+    vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0;
+    gl_Position = vec4(vUv * 2.0 - 1.0, 0.0, 1.0);
 }
 "#;
 
-pub const GRASS_FS: &str = r#"
-in vec3 vColor;
-in float vAlong;
-in float vStealth;
+pub const POST_FS: &str = r#"
+in vec2 vUv;
+uniform sampler2D uSceneColor;
+uniform vec4 uLens; // x = barrel k (0.0 off, ~0.022 subtle wide-angle), y = zoom fit scale, z = aspect
 
 out vec4 finalColor;
 
+// Exact `element/gouache.rs` `vivid()` gouache midtone lift + colour purity curve
+vec3 vivid(vec3 c) {
+    c *= 1.39 - 0.40 * c;
+    return mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 1.15);
+}
+
 void main() {
-    // Pure matte velvet grass — slight sun rim at tall stealth blade tips for crisp MOBA silhouette!
-    vec3 col = vColor;
-    if (vStealth > 0.5) {
-        col += vec3(0.05, 0.08, 0.04) * smoothstep(0.65, 1.0, vAlong);
+    vec2 uv = vUv;
+    float k = uLens.x;
+    if (k > 0.0001) {
+        vec2 p = vUv * 2.0 - 1.0;
+        vec2 pa = vec2(p.x * uLens.z, p.y);
+        float r2 = dot(pa, pa);
+        // Subtle convex wide-angle barrel curve (zoom-fitted by uLens.y so zero black edges ever appear!)
+        uv = (p * (1.0 + k * r2) * uLens.y) * 0.5 + 0.5;
     }
-    finalColor = vec4(col, 1.0);
+    vec3 col = texture(uSceneColor, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+
+    // Gentle storybook vignette matching `element`
+    vec2 centered = (vUv - 0.5) * vec2(1.0, 0.85);
+    col *= 1.0 - 0.07 * smoothstep(0.50, 0.98, length(centered));
+
+    finalColor = vec4(vivid(col), 1.0);
 }
 "#;
